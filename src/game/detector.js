@@ -47,6 +47,8 @@ export class PersonDetector {
     this.ready = false;
     this.lastTs = -1;
     this.lastBoxes = [];
+    this.lastMs = 0;
+    this.delegate = 'GPU';
   }
 
   async init(onStatus = () => {}) {
@@ -73,9 +75,11 @@ export class PersonDetector {
 
     try {
       this.detector = await make('GPU');
+      this.delegate = 'GPU';
       onStatus('Vision ready (GPU)');
     } catch {
       this.detector = await make('CPU');
+      this.delegate = 'CPU';
       onStatus('Vision ready (CPU fallback)');
     }
     this.ready = true;
@@ -83,9 +87,11 @@ export class PersonDetector {
 
   detect(canvas) {
     if (!this.ready || !this.detector) return this.lastBoxes;
-    const ts = Math.max(performance.now(), this.lastTs + 1);
+    const t0 = performance.now();
+    const ts = Math.max(t0, this.lastTs + 1);
     this.lastTs = ts;
     const res = this.detector.detectForVideo(canvas, ts);
+    this.lastMs = Math.round(performance.now() - t0);
     this.lastBoxes = (res?.detections || []).map((d) => ({
       score: d.categories?.[0]?.score || 0,
       originX: d.boundingBox.originX,

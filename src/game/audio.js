@@ -1,21 +1,37 @@
 let ctx = null;
+let noiseBuf = null;
 let muted = false;
 let lastShotAt = 0;
+
+function ensureNoiseBuf() {
+  if (!ctx || noiseBuf) return noiseBuf;
+  const len = Math.floor(ctx.sampleRate * 0.35);
+  noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = noiseBuf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  return noiseBuf;
+}
 
 export function unlockAudio() {
   if (!ctx) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) ctx = new AudioCtx();
+    if (AudioCtx) {
+      try { ctx = new AudioCtx({ latencyHint: 'interactive' }); }
+      catch { ctx = new AudioCtx(); }
+    }
   }
-  if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+  if (ctx) {
+    ensureNoiseBuf();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  }
 }
 
 export function setMuted(val) { muted = val; }
 export function isMuted() { return muted; }
 
-function tone(freq, endFreq, dur, type = 'triangle', gainVal = 0.16) {
+function tone(freq, endFreq, dur, type = 'triangle', gainVal = 0.16, delaySec = 0) {
   if (muted || !ctx) return;
-  const now = ctx.currentTime;
+  const now = ctx.currentTime + delaySec;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = type;
@@ -25,24 +41,25 @@ function tone(freq, endFreq, dur, type = 'triangle', gainVal = 0.16) {
   gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
   osc.connect(gain).connect(ctx.destination);
   osc.start(now);
-  osc.stop(now + dur + 0.01);
+  osc.stop(now + dur + 0.015);
 }
 
 function noiseBurst(dur, cutoff = 1600, gainVal = 0.22) {
   if (muted || !ctx) return;
-  const len = Math.floor(ctx.sampleRate * dur);
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const buf = ensureNoiseBuf();
+  if (!buf) return;
+  const now = ctx.currentTime;
   const src = ctx.createBufferSource();
   src.buffer = buf;
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
   filter.frequency.value = cutoff;
   const gain = ctx.createGain();
-  gain.gain.value = gainVal;
+  gain.gain.setValueAtTime(gainVal, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
   src.connect(filter).connect(gain).connect(ctx.destination);
-  src.start();
+  src.start(now);
+  src.stop(now + dur + 0.015);
 }
 
 export function playShot(weaponId) {
@@ -69,8 +86,8 @@ export function playHit(isHead = false) {
 }
 
 export function playReload() {
-  tone(420, 260, 0.06, 'square', 0.08);
-  setTimeout(() => tone(620, 820, 0.06, 'square', 0.08), 220);
+  tone(420, 260, 0.06, 'square', 0.08, 0);
+  tone(620, 820, 0.06, 'square', 0.08, 0.22);
 }
 
 export function playSwitch() { tone(520, 340, 0.05, 'triangle', 0.07); }

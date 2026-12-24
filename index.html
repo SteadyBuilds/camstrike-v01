@@ -16,7 +16,7 @@
     </div>
   </div>
 
-  <canvas id="game-canvas"></canvas>
+  <video id="game-video" autoplay playsinline muted></video>
   <canvas id="fx-canvas"></canvas>
 
   <div id="scope-overlay" class="hidden">
@@ -25,7 +25,7 @@
       <div class="scope-line-v"></div>
       <div class="scope-dot"></div>
     </div>
-    <span id="scope-zoom-label">4.0×</span>
+    <span id="scope-zoom-label">3.6×</span>
   </div>
 
   <div id="damage-vignette"></div>
@@ -41,6 +41,8 @@
   </div>
 
   <div id="hud" class="hidden">
+    <button id="btn-ai-toggle" class="perf-pill" type="button">-- FPS · AI --</button>
+
     <div class="hud-top">
       <div class="score-pill red">RED <strong id="hud-score-red">0</strong></div>
       <div class="timer-pill">
@@ -80,7 +82,7 @@
   <div id="lobby-overlay">
     <div class="lobby-card">
       <div class="lobby-left">
-        <div class="brand">CAM<span>STRIKE</span> <small>v0.1</small></div>
+        <div class="brand">CAM<span>STRIKE</span> <small>v0.1.1</small></div>
         <div id="detector-status" class="status-pill">Loading vision model…</div>
 
         <div class="field-row">

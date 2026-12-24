@@ -45,7 +45,7 @@ export class WeaponRenderer {
     this.recoil = Math.min(1.3, this.recoil + weapon.recoil / 34);
     this.flash = 1.0;
     this.casings.push({
-      x: 0.58,
+      x: 0.72,
       y: 0.66,
       vx: 0.14 + Math.random() * 0.12,
       vy: -0.28 - Math.random() * 0.1,
@@ -145,8 +145,8 @@ export class WeaponRenderer {
     const kickY = this.recoil * 20;
 
     ctx.save();
-    ctx.translate(w * 0.54 + this.swayX + kickX, h * 0.98 + this.swayY + kickY + dropY);
-    ctx.rotate(-this.recoil * 0.08 - reloadTilt * 0.32);
+    ctx.translate(w * 0.72 + this.swayX + kickX, h * 1.03 + this.swayY + kickY + dropY);
+    ctx.rotate(-0.18 - this.recoil * 0.08 - reloadTilt * 0.32);
 
     const scale = Math.min(w / 820, h / 390) * 1.15;
     ctx.scale(scale, scale);

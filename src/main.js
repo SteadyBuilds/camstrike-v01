@@ -9,7 +9,7 @@ import { WeaponRenderer } from './game/weaponView.js';
 import './styles.css';
 
 const $ = (id) => document.getElementById(id);
-const gameCanvas = $('game-canvas');
+const gameVideo = $('game-video');
 const fxCanvas = $('fx-canvas');
 const fxCtx = fxCanvas.getContext('2d');
 const detCanvas = document.createElement('canvas');
@@ -42,8 +42,13 @@ let firing = false;
 let ads = false;
 let currentZoom = 1;
 let targetZoom = 1;
-let lastDetectAt = 0;
+let aiEnabled = true;
+let nextDetectAt = 0;
 let lastDetBoxes = [];
+
+let fpsFrames = 0;
+let fpsWindowStart = performance.now();
+let currentFps = 0;
 
 const net = new RoomNet({
   peerJoin: () => {
@@ -105,11 +110,8 @@ function broadcastState() {
 }
 
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-  gameCanvas.width = Math.floor(window.innerWidth * dpr);
-  gameCanvas.height = Math.floor(window.innerHeight * dpr);
-  fxCanvas.width = Math.floor(window.innerWidth * dpr);
-  fxCanvas.height = Math.floor(window.innerHeight * dpr);
+  fxCanvas.width = Math.max(1, window.innerWidth);
+  fxCanvas.height = Math.max(1, window.innerHeight);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -153,6 +155,22 @@ $('btn-scan-outfit').onclick = () => {
   $('scan-warn').textContent = 'Dark/white outfits match less reliably—bright shirts work best.';
   broadcastSelf();
 };
+
+$('btn-ai-toggle').onclick = () => {
+  aiEnabled = !aiEnabled;
+  if (!aiEnabled) lastDetBoxes = [];
+  $('btn-ai-toggle').classList.toggle('off', !aiEnabled);
+  updatePerfPill();
+};
+
+function updatePerfPill() {
+  const aiLabel = !aiEnabled
+    ? 'AI OFF'
+    : detector.ready
+      ? `AI ${detector.delegate} ${detector.lastMs}ms`
+      : 'AI loading';
+  $('btn-ai-toggle').textContent = `${currentFps} FPS · ${aiLabel}`;
+}
 
 function genCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -198,8 +216,7 @@ $('btn-solo').onclick = async () => {
   players.clear();
   players.set(myId, selfProfile());
   net.enterSolo();
-  const cfg = { mode: 'ffa', durationSec: 180 };
-  beginMatch(cfg);
+  beginMatch({ mode: 'ffa', durationSec: 180 });
 };
 
 $('btn-start-match').onclick = () => {
@@ -248,9 +265,12 @@ async function beginMatch(cfg) {
   reloadUntil = 0;
   targetZoom = 1;
   currentZoom = 1;
+  nextDetectAt = 0;
 
   $('lobby-overlay').classList.add('hidden');
   $('scoreboard-overlay').classList.add('hidden');
+  $('scope-overlay').classList.add('hidden');
+  $('crosshair').classList.remove('hidden');
   $('hud').classList.remove('hidden');
   $('reticle-layer').classList.remove('hidden');
   $('hud-room-badge').textContent = net.code || 'SOLO';
@@ -259,9 +279,10 @@ async function beginMatch(cfg) {
   updateHudAmmo();
   updateHudHp();
   updateHudScores();
+  updatePerfPill();
 
   try {
-    await camera.start('environment');
+    await camera.start('environment', gameVideo);
   } catch (err) {
     pushFeed(`Camera error: ${err.message}`);
   }
@@ -275,6 +296,7 @@ function exitToLobby() {
   camera.stop();
   $('hud').classList.add('hidden');
   $('reticle-layer').classList.add('hidden');
+  $('crosshair').classList.remove('hidden');
   $('scope-overlay').classList.add('hidden');
   $('respawn-overlay').classList.add('hidden');
   $('scoreboard-overlay').classList.add('hidden');
@@ -324,8 +346,10 @@ function switchWeapon(idx) {
 
 function applyZoomForState() {
   const w = WEAPONS[wIdx];
+  const showScope = ads && w.hasScope;
   targetZoom = ads ? w.zoom : 1;
-  $('scope-overlay').classList.toggle('hidden', !(ads && w.hasScope));
+  $('scope-overlay').classList.toggle('hidden', !showScope);
+  $('crosshair').classList.toggle('hidden', showScope);
   $('scope-zoom-label').textContent = `${w.zoom.toFixed(1)}×`;
   $('btn-ads').classList.toggle('active', ads);
   camera.applyOpticalZoom(ads ? Math.min(camera.maxOpticalZoom, w.zoom) : 1);
@@ -387,9 +411,6 @@ function tryFire() {
   setTimeout(() => ch.classList.remove('bloom'), 70);
   updateHudAmmo();
 
-  if (detector.ready && detCanvas.width > 0) {
-    lastDetBoxes = detector.detect(detCanvas);
-  }
   resolveShot(w);
 }
 
@@ -548,12 +569,24 @@ function loop(now) {
 
   if (phase !== 'playing') return;
 
-  currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 16);
-  camera.renderCrop(gameCanvas, detCanvas, currentZoom);
+  fpsFrames++;
+  if (now - fpsWindowStart >= 500) {
+    currentFps = Math.round((fpsFrames * 1000) / (now - fpsWindowStart));
+    fpsFrames = 0;
+    fpsWindowStart = now;
+    updatePerfPill();
+  }
 
-  if (detector.ready && detCanvas.width > 0 && now - lastDetectAt > 140) {
-    lastDetectAt = now;
-    lastDetBoxes = detector.detect(detCanvas);
+  currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 16);
+  camera.applyDigitalZoom(currentZoom);
+
+  if (aiEnabled && detector.ready && now >= nextDetectAt) {
+    if (camera.captureFrame(detCanvas, currentZoom)) {
+      lastDetBoxes = detector.detect(detCanvas);
+      nextDetectAt = now + Math.max(220, detector.lastMs * 2.5);
+    } else {
+      nextDetectAt = now + 200;
+    }
   }
 
   const cw = detCanvas.width, ch = detCanvas.height;
@@ -608,7 +641,7 @@ function loop(now) {
   weaponView.render(fxCtx, fxCanvas.width, fxCanvas.height, dt, {
     weapon: WEAPONS[wIdx],
     reloadFrac,
-    scoped: ads && WEAPONS[wIdx].hasScope,
+    scoped: ads && wIdx >= 0 && WEAPONS[wIdx].hasScope,
     showWeapon: respawnUntil <= now,
     boxes: normBoxes
   });

@@ -243,3 +243,32 @@ button { cursor: pointer; font-family: inherit; }
 @media (orientation: portrait) {
   #rotate-overlay { display: grid; }
 }
+
+#game-video {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  object-fit: cover;
+  transform-origin: center center;
+  will-change: transform;
+  background: #000;
+}
+
+.perf-pill {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  pointer-events: auto;
+}
+.perf-pill.off {
+  color: var(--muted);
+}

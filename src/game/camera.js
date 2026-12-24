@@ -2,18 +2,19 @@ export class CameraRig {
   constructor() {
     this.stream = null;
     this.track = null;
+    this.video = null;
     this.facing = 'environment';
-    this.video = document.createElement('video');
-    this.video.playsInline = true;
-    this.video.muted = true;
-    this.video.autoplay = true;
     this.opticalZoom = 1;
     this.maxOpticalZoom = 1;
+    this.lastCssZoom = -1;
   }
 
-  async start(facing = this.facing) {
+  async start(facing = this.facing, videoEl = null) {
     this.stop();
     this.facing = facing;
+    if (videoEl) this.video = videoEl;
+    if (!this.video) throw new Error('Missing video element');
+    this.lastCssZoom = -1;
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
@@ -37,6 +38,11 @@ export class CameraRig {
       this.stream = null;
       this.track = null;
     }
+    if (this.video) {
+      this.video.srcObject = null;
+      this.video.style.transform = 'scale(1)';
+    }
+    this.lastCssZoom = -1;
   }
 
   async applyOpticalZoom(targetZoom) {
@@ -54,16 +60,24 @@ export class CameraRig {
     return this.opticalZoom;
   }
 
-  renderCrop(viewCanvas, detCanvas, totalZoom = 1) {
+  applyDigitalZoom(totalZoom = 1) {
+    if (!this.video) return 1;
+    const digitalZoom = Math.max(1, totalZoom / Math.max(1, this.opticalZoom));
+    if (Math.abs(digitalZoom - this.lastCssZoom) > 0.004) {
+      this.lastCssZoom = digitalZoom;
+      this.video.style.transform = `scale(${digitalZoom.toFixed(3)})`;
+    }
+    return digitalZoom;
+  }
+
+  captureFrame(detCanvas, totalZoom = 1) {
+    if (!this.video || !detCanvas) return false;
     const vw = this.video.videoWidth;
     const vh = this.video.videoHeight;
     if (!vw || !vh) return false;
 
-    const dw = viewCanvas.width;
-    const dh = viewCanvas.height;
-    const viewAspect = dw / Math.max(1, dh);
+    const viewAspect = window.innerWidth / Math.max(1, window.innerHeight);
     const vidAspect = vw / vh;
-
     let baseW = vw;
     let baseH = vh;
     if (vidAspect > viewAspect) baseW = vh * viewAspect;
@@ -75,19 +89,14 @@ export class CameraRig {
     const sx = (vw - sw) / 2;
     const sy = (vh - sh) / 2;
 
-    const vctx = viewCanvas.getContext('2d');
-    vctx.drawImage(this.video, sx, sy, sw, sh, 0, 0, dw, dh);
-
-    if (detCanvas) {
-      const targetW = 320;
-      const targetH = Math.max(160, Math.round(targetW / viewAspect));
-      if (detCanvas.width !== targetW || detCanvas.height !== targetH) {
-        detCanvas.width = targetW;
-        detCanvas.height = targetH;
-      }
-      const dctx = detCanvas.getContext('2d', { willReadFrequently: true });
-      dctx.drawImage(this.video, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    const targetW = 320;
+    const targetH = Math.max(160, Math.round(targetW / viewAspect));
+    if (detCanvas.width !== targetW || detCanvas.height !== targetH) {
+      detCanvas.width = targetW;
+      detCanvas.height = targetH;
     }
+    const dctx = detCanvas.getContext('2d', { willReadFrequently: true });
+    dctx.drawImage(this.video, sx, sy, sw, sh, 0, 0, targetW, targetH);
     return true;
   }
 
