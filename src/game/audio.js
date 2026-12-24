@@ -44,7 +44,7 @@ function tone(freq, endFreq, dur, type = 'triangle', gainVal = 0.16, delaySec = 
   osc.stop(now + dur + 0.015);
 }
 
-function noiseBurst(dur, cutoff = 1600, gainVal = 0.22) {
+function noiseBurst(dur, cutoff = 1600, gainVal = 0.22, filterType = 'lowpass') {
   if (muted || !ctx) return;
   const buf = ensureNoiseBuf();
   if (!buf) return;
@@ -52,7 +52,7 @@ function noiseBurst(dur, cutoff = 1600, gainVal = 0.22) {
   const src = ctx.createBufferSource();
   src.buffer = buf;
   const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
+  filter.type = filterType;
   filter.frequency.value = cutoff;
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(gainVal, now);
@@ -66,7 +66,11 @@ export function playShot(weaponId) {
   const now = performance.now();
   if (now - lastShotAt < 45) return;
   lastShotAt = now;
-  if (weaponId === 'sniper') {
+  if (weaponId === 'm4a1') {
+    noiseBurst(0.12, 2600, 0.27);
+    noiseBurst(0.038, 3400, 0.14, 'highpass');
+    tone(205, 56, 0.085, 'sawtooth', 0.17);
+  } else if (weaponId === 'sniper') {
     noiseBurst(0.28, 2600, 0.3);
     tone(190, 42, 0.25, 'sawtooth', 0.2);
   } else if (weaponId === 'shotgun') {

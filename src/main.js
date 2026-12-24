@@ -54,7 +54,6 @@ let aiMode = 'fire';
 let nextDetectAt = 0;
 let lastDetBoxes = [];
 
-// Logical recoil state (pixels offset from screen center)
 let recoilPitch = 0;
 let recoilYaw = 0;
 let recoilDir = 1;
@@ -380,9 +379,10 @@ function switchWeapon(idx) {
 function applyZoomForState() {
   const w = WEAPONS[wIdx];
   const showScope = ads && w.hasScope;
+  const hideCrosshair = ads && (w.hasScope || w.use3d);
   targetZoom = ads ? w.zoom : 1;
   $('scope-overlay').classList.toggle('hidden', !showScope);
-  $('crosshair').classList.toggle('hidden', showScope);
+  $('crosshair').classList.toggle('hidden', hideCrosshair);
   $('scope-zoom-label').textContent = `${w.zoom.toFixed(1)}×`;
   $('btn-ads').classList.toggle('active', ads);
   camera.applyOpticalZoom(ads ? Math.min(camera.maxOpticalZoom, w.zoom) : 1);
@@ -449,7 +449,7 @@ function tryFire() {
 
   st.mag--;
   nextFireAt = now + w.fireMs;
-  if (w.use3d) view3d?.playFire(w.fireMs);
+  if (w.use3d) view3d?.playFire();
   weaponView.triggerFire(w);
   playShot(w.id);
   navigator.vibrate?.(w.id === 'sniper' ? 35 : 14);
@@ -460,6 +460,7 @@ function tryFire() {
 
   const aimX = 0.5 + recoilYaw / Math.max(1, window.innerWidth);
   const aimY = 0.5 - recoilPitch / Math.max(1, window.innerHeight);
+  weaponView.addImpact(aimX, aimY);
   applyShotRecoil(w);
 
   if (aiMode === 'live') {
@@ -643,7 +644,6 @@ function loop(now) {
     updatePerfPill();
   }
 
-  // Smooth recoil recovery & reticle offset
   const rec = Math.pow(Math.max(0.001, 1 - w.recoilRecover * 0.06), dt * 60);
   recoilPitch *= rec;
   recoilYaw *= rec;
@@ -721,7 +721,9 @@ function loop(now) {
   view3d?.setSway(weaponView.swayX, weaponView.swayY);
   view3d?.render(dt, {
     show: Boolean(w.use3d && respawnUntil <= now),
-    ads
+    ads,
+    recoilPitch,
+    recoilYaw
   });
 
   weaponView.render(fxCtx, fxCanvas.width, fxCanvas.height, dt, {
