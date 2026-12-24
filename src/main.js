@@ -1,0 +1,620 @@
+import { MATCH_DEFAULTS, WEAPONS } from './game/config.js';
+import {
+  isMuted, playEmpty, playHit, playHurt, playReload, playShot, playSwitch, setMuted, unlockAudio
+} from './game/audio.js';
+import { CameraRig, findBestOutfitMatch, hsvToCss, sampleBoxTorso } from './game/camera.js';
+import { PersonDetector } from './game/detector.js';
+import { RoomNet } from './game/network.js';
+import { WeaponRenderer } from './game/weaponView.js';
+import './styles.css';
+
+const $ = (id) => document.getElementById(id);
+const gameCanvas = $('game-canvas');
+const fxCanvas = $('fx-canvas');
+const fxCtx = fxCanvas.getContext('2d');
+const detCanvas = document.createElement('canvas');
+
+const camera = new CameraRig();
+const detector = new PersonDetector();
+const weaponView = new WeaponRenderer();
+
+const myId = (crypto.randomUUID?.() || Math.random().toString(36).slice(2)).slice(0, 8);
+let scanStream = null;
+let scanFacing = 'user';
+let myOutfit = null;
+let isHost = false;
+let phase = 'lobby';
+let mode = 'tdm';
+let matchEndMs = 0;
+let remainingSec = 180;
+let lastHostTick = 0;
+let players = new Map();
+let teamScores = { red: 0, blue: 0 };
+
+let hp = MATCH_DEFAULTS.maxHp;
+let respawnUntil = 0;
+let wIdx = 0;
+let ammo = WEAPONS.map((w) => ({ mag: w.magSize, res: w.reserve }));
+let reloadUntil = 0;
+let reloadTotal = 0;
+let nextFireAt = 0;
+let firing = false;
+let ads = false;
+let currentZoom = 1;
+let targetZoom = 1;
+let lastDetectAt = 0;
+let lastDetBoxes = [];
+
+const net = new RoomNet({
+  peerJoin: () => {
+    broadcastSelf();
+    if (isHost) broadcastState();
+  },
+  peerLeave: (peerId) => {
+    for (const [id, p] of players) if (p.peerId === peerId) players.delete(id);
+    renderPlayerList();
+  },
+  join: (p, peerId) => {
+    players.set(p.id, { ...p, peerId });
+    renderPlayerList();
+    if (isHost) broadcastState();
+  },
+  start: (cfg) => beginMatch(cfg),
+  hit: (ev) => handleIncomingHit(ev),
+  state: (st) => {
+    if (isHost) return;
+    teamScores = st.teamScores;
+    remainingSec = st.remainingSec;
+    st.players.forEach((p) => {
+      const old = players.get(p.id) || {};
+      players.set(p.id, { ...old, ...p });
+    });
+    renderPlayerList();
+    updateHudScores();
+    if (remainingSec <= 0 && phase === 'playing') showScoreboard();
+  }
+});
+
+function selfProfile() {
+  const existing = players.get(myId);
+  return {
+    id: myId,
+    name: $('lobby-name-input').value.trim() || 'Player',
+    team: $('lobby-team-select').value,
+    outfit: myOutfit,
+    kills: existing?.kills || 0,
+    score: existing?.score || 0,
+    deaths: existing?.deaths || 0
+  };
+}
+
+function broadcastSelf() {
+  const me = selfProfile();
+  players.set(myId, me);
+  net.send('join', me);
+  renderPlayerList();
+}
+
+function broadcastState() {
+  if (!isHost || net.solo) return;
+  net.send('state', {
+    teamScores,
+    remainingSec,
+    players: Array.from(players.values())
+  });
+}
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  gameCanvas.width = Math.floor(window.innerWidth * dpr);
+  gameCanvas.height = Math.floor(window.innerHeight * dpr);
+  fxCanvas.width = Math.floor(window.innerWidth * dpr);
+  fxCanvas.height = Math.floor(window.innerHeight * dpr);
+}
+window.addEventListener('resize', resize);
+resize();
+
+async function startScanPreview() {
+  stopScanPreview();
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: scanFacing }, width: { ideal: 640 }, height: { ideal: 360 } }
+    });
+    const vid = $('scan-video');
+    vid.srcObject = scanStream;
+    vid.classList.toggle('mirror', scanFacing === 'user');
+    await vid.play();
+  } catch {
+    $('scan-status').textContent = 'Camera permission needed';
+  }
+}
+
+function stopScanPreview() {
+  if (scanStream) {
+    scanStream.getTracks().forEach((t) => t.stop());
+    scanStream = null;
+  }
+}
+
+$('btn-flip-scan').onclick = () => {
+  scanFacing = scanFacing === 'user' ? 'environment' : 'user';
+  startScanPreview();
+};
+
+$('btn-scan-outfit').onclick = () => {
+  unlockAudio();
+  const sample = camera.sampleCenterTorso($('scan-video'));
+  if (!sample) return;
+  myOutfit = sample;
+  $('scan-swatch').style.background = hsvToCss(sample);
+  $('scan-status').textContent = sample.s < 0.16 ? 'Neutral outfit (low color)' : 'Outfit locked';
+  $('scan-warn').classList.toggle('hidden', sample.s >= 0.16);
+  $('scan-warn').textContent = 'Dark/white outfits match less reliably—bright shirts work best.';
+  broadcastSelf();
+};
+
+function genCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+}
+
+function openRoomPanel(code) {
+  $('lobby-entry-panel').classList.add('hidden');
+  $('lobby-room-panel').classList.remove('hidden');
+  $('room-code-display').textContent = code;
+  $('btn-start-match').classList.toggle('hidden', !isHost);
+  broadcastSelf();
+}
+
+$('btn-create').onclick = () => {
+  unlockAudio();
+  isHost = true;
+  players.clear();
+  const code = net.join(genCode());
+  openRoomPanel(code);
+};
+
+$('btn-join').onclick = () => {
+  unlockAudio();
+  const raw = $('lobby-code-input').value.trim();
+  if (!raw) return;
+  isHost = false;
+  players.clear();
+  const code = net.join(raw);
+  openRoomPanel(code);
+};
+
+$('btn-leave-room').onclick = () => {
+  net.leave();
+  isHost = false;
+  $('lobby-room-panel').classList.add('hidden');
+  $('lobby-entry-panel').classList.remove('hidden');
+};
+
+$('btn-solo').onclick = async () => {
+  unlockAudio();
+  isHost = true;
+  players.clear();
+  players.set(myId, selfProfile());
+  net.enterSolo();
+  const cfg = { mode: 'ffa', durationSec: 180 };
+  beginMatch(cfg);
+};
+
+$('btn-start-match').onclick = () => {
+  unlockAudio();
+  const cfg = {
+    mode: $('lobby-mode-select').value,
+    durationSec: Number($('lobby-time-select').value) || 180
+  };
+  net.send('start', cfg);
+  beginMatch(cfg);
+};
+
+function renderPlayerList() {
+  const list = $('player-list');
+  list.innerHTML = '';
+  for (const p of players.values()) {
+    const row = document.createElement('div');
+    row.className = 'player-item';
+    row.innerHTML = `<span class="player-dot" style="background:${hsvToCss(p.outfit)}"></span>
+      <span>${p.name}${p.id === myId ? ' (you)' : ''}</span>
+      <span class="player-team">${p.team}</span>`;
+    list.appendChild(row);
+  }
+}
+
+async function enableFullscreenAndGyro() {
+  try { await document.documentElement.requestFullscreen?.(); } catch {}
+  try { await screen.orientation?.lock?.('landscape'); } catch {}
+  if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+    try { await DeviceOrientationEvent.requestPermission(); } catch {}
+  }
+}
+
+async function beginMatch(cfg) {
+  await enableFullscreenAndGyro();
+  stopScanPreview();
+  mode = cfg.mode;
+  remainingSec = cfg.durationSec;
+  matchEndMs = performance.now() + remainingSec * 1000;
+  teamScores = { red: 0, blue: 0 };
+  hp = MATCH_DEFAULTS.maxHp;
+  respawnUntil = 0;
+  ads = false;
+  wIdx = 0;
+  ammo = WEAPONS.map((w) => ({ mag: w.magSize, res: w.reserve }));
+  reloadUntil = 0;
+  targetZoom = 1;
+  currentZoom = 1;
+
+  $('lobby-overlay').classList.add('hidden');
+  $('scoreboard-overlay').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  $('reticle-layer').classList.remove('hidden');
+  $('hud-room-badge').textContent = net.code || 'SOLO';
+
+  buildWeaponStrip();
+  updateHudAmmo();
+  updateHudHp();
+  updateHudScores();
+
+  try {
+    await camera.start('environment');
+  } catch (err) {
+    pushFeed(`Camera error: ${err.message}`);
+  }
+  phase = 'playing';
+}
+
+function exitToLobby() {
+  phase = 'lobby';
+  firing = false;
+  ads = false;
+  camera.stop();
+  $('hud').classList.add('hidden');
+  $('reticle-layer').classList.add('hidden');
+  $('scope-overlay').classList.add('hidden');
+  $('respawn-overlay').classList.add('hidden');
+  $('scoreboard-overlay').classList.add('hidden');
+  $('lobby-overlay').classList.remove('hidden');
+  startScanPreview();
+}
+
+$('btn-exit').onclick = exitToLobby;
+$('btn-back-lobby').onclick = exitToLobby;
+$('btn-play-again').onclick = () => {
+  if (isHost || net.solo) {
+    const cfg = { mode, durationSec: Number($('lobby-time-select').value) || 180 };
+    net.send('start', cfg);
+    beginMatch(cfg);
+  }
+};
+
+$('btn-mute').onclick = () => {
+  setMuted(!isMuted());
+  $('btn-mute').textContent = isMuted() ? '🔇' : '🔊';
+};
+
+function buildWeaponStrip() {
+  const strip = $('weapon-strip');
+  strip.innerHTML = '';
+  WEAPONS.forEach((w, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `wpn-chip ${idx === wIdx ? 'active' : ''}`;
+    btn.textContent = w.name;
+    btn.onclick = () => switchWeapon(idx);
+    strip.appendChild(btn);
+  });
+}
+
+function switchWeapon(idx) {
+  if (idx === wIdx || idx < 0 || idx >= WEAPONS.length) return;
+  wIdx = idx;
+  reloadUntil = 0;
+  if (ads && !WEAPONS[wIdx].hasScope) toggleAds(false);
+  else if (ads) applyZoomForState();
+  weaponView.triggerSwitch();
+  playSwitch();
+  buildWeaponStrip();
+  updateHudAmmo();
+}
+
+function applyZoomForState() {
+  const w = WEAPONS[wIdx];
+  targetZoom = ads ? w.zoom : 1;
+  $('scope-overlay').classList.toggle('hidden', !(ads && w.hasScope));
+  $('scope-zoom-label').textContent = `${w.zoom.toFixed(1)}×`;
+  $('btn-ads').classList.toggle('active', ads);
+  camera.applyOpticalZoom(ads ? Math.min(camera.maxOpticalZoom, w.zoom) : 1);
+}
+
+function toggleAds(forceVal) {
+  ads = typeof forceVal === 'boolean' ? forceVal : !ads;
+  applyZoomForState();
+}
+
+function startReload() {
+  const w = WEAPONS[wIdx];
+  const st = ammo[wIdx];
+  if (reloadUntil > 0 || st.mag >= w.magSize || st.res <= 0) return;
+  reloadTotal = w.reloadMs;
+  reloadUntil = performance.now() + w.reloadMs;
+  playReload();
+  updateHudAmmo();
+}
+
+function bindTouchBtn(id, onDown, onUp) {
+  const el = $(id);
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    unlockAudio();
+    onDown();
+  });
+  if (onUp) {
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
+      el.addEventListener(ev, () => onUp())
+    );
+  }
+}
+
+bindTouchBtn('btn-fire', () => { firing = true; tryFire(); }, () => { firing = false; });
+bindTouchBtn('btn-reload', () => startReload());
+bindTouchBtn('btn-ads', () => toggleAds());
+
+function tryFire() {
+  if (phase !== 'playing' || respawnUntil > performance.now()) return;
+  const now = performance.now();
+  const w = WEAPONS[wIdx];
+  const st = ammo[wIdx];
+  if (reloadUntil > 0 || now < nextFireAt) return;
+  if (st.mag <= 0) {
+    playEmpty();
+    nextFireAt = now + 220;
+    startReload();
+    return;
+  }
+
+  st.mag--;
+  nextFireAt = now + w.fireMs;
+  weaponView.triggerFire(w);
+  playShot(w.id);
+  navigator.vibrate?.(w.id === 'sniper' ? 35 : 15);
+  const ch = $('crosshair');
+  ch.classList.add('bloom');
+  setTimeout(() => ch.classList.remove('bloom'), 70);
+  updateHudAmmo();
+
+  if (detector.ready && detCanvas.width > 0) {
+    lastDetBoxes = detector.detect(detCanvas);
+  }
+  resolveShot(w);
+}
+
+function resolveShot(w) {
+  const cw = detCanvas.width, ch = detCanvas.height;
+  if (!cw || !ch || !lastDetBoxes.length) return;
+  const cx = cw * 0.5, cy = ch * 0.5;
+  const tol = (w.spreadPx / Math.max(1, window.innerWidth)) * cw;
+
+  const hitBox = lastDetBoxes.find((b) =>
+    cx >= b.originX - tol && cx <= b.originX + b.width + tol &&
+    cy >= b.originY - tol && cy <= b.originY + b.height + tol
+  );
+  if (!hitBox) return;
+
+  const isHead = cy <= hitBox.originY + hitBox.height * MATCH_DEFAULTS.headTopFraction;
+  const dmg = Math.round(w.damage * (isHead ? MATCH_DEFAULTS.headshotMult : 1));
+
+  if (net.solo) {
+    flashHitMarker(isHead);
+    playHit(isHead);
+    weaponView.addMark(0.5, 0.5, isHead ? `HEAD +${dmg}` : `+${dmg}`, isHead ? '#ff4d5a' : '#38f2a6', isHead);
+    let me = players.get(myId);
+    if (!me) { me = selfProfile(); players.set(myId, me); }
+    me.score += dmg;
+    if (isHead) me.kills++;
+    teamScores.red += dmg;
+    updateHudScores();
+    return;
+  }
+
+  const sample = sampleBoxTorso(detCanvas, hitBox);
+  const myTeam = $('lobby-team-select').value;
+  const enemies = Array.from(players.values()).filter(
+    (p) => p.id !== myId && (mode === 'ffa' || p.team !== myTeam)
+  );
+  const target = findBestOutfitMatch(sample, enemies);
+  if (!target) {
+    pushFeed('Person hit — outfit did not match an enemy');
+    return;
+  }
+
+  flashHitMarker(isHead);
+  playHit(isHead);
+  weaponView.addMark(
+    0.5, 0.5,
+    isHead ? `HEAD -${dmg}` : `${target.name} -${dmg}`,
+    isHead ? '#ff4d5a' : '#ffda6b',
+    isHead
+  );
+
+  net.send('hit', {
+    targetId: target.id,
+    shooterId: myId,
+    shooterName: selfProfile().name,
+    shooterTeam: myTeam,
+    dmg,
+    isHead
+  });
+}
+
+function handleIncomingHit(ev) {
+  if (phase !== 'playing') return;
+  if (ev.targetId === myId && respawnUntil <= performance.now()) {
+    hp = Math.max(0, hp - ev.dmg);
+    updateHudHp();
+    playHurt();
+    navigator.vibrate?.([40, 30, 60]);
+    const vig = $('damage-vignette');
+    vig.classList.add('flash');
+    setTimeout(() => vig.classList.remove('flash'), 170);
+
+    if (hp <= 0) {
+      respawnUntil = performance.now() + MATCH_DEFAULTS.respawnSec * 1000;
+      const me = players.get(myId);
+      if (me) me.deaths = (me.deaths || 0) + 1;
+      $('respawn-by').textContent = `${ev.isHead ? 'Headshot' : 'Tagged'} by ${ev.shooterName}`;
+      $('respawn-overlay').classList.remove('hidden');
+      pushFeed(`${ev.shooterName} tagged ${me?.name || 'you'}`);
+    }
+  }
+  const shooter = players.get(ev.shooterId);
+  if (shooter) {
+    shooter.score = (shooter.score || 0) + ev.dmg;
+    if (ev.isHead) shooter.kills = (shooter.kills || 0) + 1;
+  }
+  if (isHost && (ev.shooterTeam === 'red' || ev.shooterTeam === 'blue')) {
+    teamScores[ev.shooterTeam] += ev.dmg;
+    broadcastState();
+  }
+  updateHudScores();
+}
+
+function flashHitMarker(isHead) {
+  const hm = $('hitmarker');
+  hm.classList.toggle('head', isHead);
+  hm.classList.add('show');
+  setTimeout(() => hm.classList.remove('show'), 140);
+}
+
+function pushFeed(text) {
+  const feed = $('hud-feed');
+  const el = document.createElement('div');
+  el.className = 'feed-item';
+  el.textContent = text;
+  feed.prepend(el);
+  while (feed.children.length > 4) feed.lastChild.remove();
+  setTimeout(() => el.remove(), 4000);
+}
+
+function updateHudAmmo() {
+  const w = WEAPONS[wIdx];
+  const st = ammo[wIdx];
+  $('hud-weapon-name').textContent = reloadUntil > 0 ? 'RELOADING…' : w.name;
+  $('hud-ammo').textContent = `${st.mag} / ${st.res}`;
+}
+
+function updateHudHp() {
+  $('hud-hp-bar').style.width = `${hp}%`;
+  $('hud-hp-bar').style.background = hp > 45 ? '#38f2a6' : hp > 20 ? '#ffc84d' : '#ff4d5a';
+  $('hud-hp-text').textContent = `${hp} HP`;
+}
+
+function updateHudScores() {
+  $('hud-score-red').textContent = teamScores.red;
+  $('hud-score-blue').textContent = teamScores.blue;
+  const mins = String(Math.floor(Math.max(0, remainingSec) / 60)).padStart(2, '0');
+  const secs = String(Math.max(0, Math.floor(remainingSec % 60))).padStart(2, '0');
+  $('hud-timer').textContent = `${mins}:${secs}`;
+}
+
+function showScoreboard() {
+  phase = 'ended';
+  firing = false;
+  $('respawn-overlay').classList.add('hidden');
+  $('hud').classList.add('hidden');
+  $('reticle-layer').classList.add('hidden');
+  $('scope-overlay').classList.add('hidden');
+  $('scoreboard-overlay').classList.remove('hidden');
+
+  const sorted = Array.from(players.values()).sort((a, b) => (b.score || 0) - (a.score || 0));
+  $('scoreboard-body').innerHTML = sorted.map((p, i) =>
+    `<div class="sb-row"><span>${i + 1}. ${p.name} (${p.team})</span><strong>${p.score || 0} pts</strong></div>`
+  ).join('') || '<div class="sb-row"><span>No scores recorded</span></div>';
+}
+
+window.addEventListener('deviceorientation', (e) => {
+  weaponView.updateGyro(e.alpha, e.beta, e.gamma, screen.orientation?.angle || 0);
+});
+
+let lastFrame = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+
+  if (phase !== 'playing') return;
+
+  currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 16);
+  camera.renderCrop(gameCanvas, detCanvas, currentZoom);
+
+  if (detector.ready && detCanvas.width > 0 && now - lastDetectAt > 140) {
+    lastDetectAt = now;
+    lastDetBoxes = detector.detect(detCanvas);
+  }
+
+  const cw = detCanvas.width, ch = detCanvas.height;
+  const centeredBox = lastDetBoxes.find((b) =>
+    cw * 0.5 >= b.originX && cw * 0.5 <= b.originX + b.width &&
+    ch * 0.5 >= b.originY && ch * 0.5 <= b.originY + b.height
+  );
+  $('crosshair').classList.toggle('locked', Boolean(centeredBox));
+
+  let reloadFrac = 0;
+  if (reloadUntil > 0) {
+    if (now >= reloadUntil) {
+      const w = WEAPONS[wIdx];
+      const st = ammo[wIdx];
+      const take = Math.min(w.magSize - st.mag, st.res);
+      st.mag += take;
+      st.res -= take;
+      reloadUntil = 0;
+      updateHudAmmo();
+    } else {
+      reloadFrac = 1 - (reloadUntil - now) / reloadTotal;
+    }
+  }
+
+  if (firing && WEAPONS[wIdx].auto) tryFire();
+
+  if (respawnUntil > 0) {
+    if (now >= respawnUntil) {
+      respawnUntil = 0;
+      hp = MATCH_DEFAULTS.maxHp;
+      updateHudHp();
+      $('respawn-overlay').classList.add('hidden');
+    } else {
+      $('respawn-count').textContent = Math.ceil((respawnUntil - now) / 1000);
+    }
+  }
+
+  if (isHost) {
+    remainingSec = Math.max(0, Math.ceil((matchEndMs - now) / 1000));
+    if (now - lastHostTick >= 1000) {
+      lastHostTick = now;
+      updateHudScores();
+      broadcastState();
+      if (remainingSec <= 0) showScoreboard();
+    }
+  }
+
+  const normBoxes = cw && ch ? lastDetBoxes.map((b) => ({
+    nx: b.originX / cw, ny: b.originY / ch, nw: b.width / cw, nh: b.height / ch
+  })) : [];
+
+  weaponView.render(fxCtx, fxCanvas.width, fxCanvas.height, dt, {
+    weapon: WEAPONS[wIdx],
+    reloadFrac,
+    scoped: ads && WEAPONS[wIdx].hasScope,
+    showWeapon: respawnUntil <= now,
+    boxes: normBoxes
+  });
+}
+
+startScanPreview();
+detector.init((msg) => { $('detector-status').textContent = msg; })
+  .catch((err) => { $('detector-status').textContent = `Vision unavailable: ${err.message}`; });
+requestAnimationFrame(loop);

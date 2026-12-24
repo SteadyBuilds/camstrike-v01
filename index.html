@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d12" />
+  <title>CamStrike</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+</head>
+<body>
+  <div id="rotate-overlay">
+    <div class="rotate-card">
+      <div class="rotate-icon">📱</div>
+      <h2>Rotate to Landscape</h2>
+      <p>Hold your phone sideways to play CamStrike.</p>
+    </div>
+  </div>
+
+  <canvas id="game-canvas"></canvas>
+  <canvas id="fx-canvas"></canvas>
+
+  <div id="scope-overlay" class="hidden">
+    <div class="scope-ring">
+      <div class="scope-line-h"></div>
+      <div class="scope-line-v"></div>
+      <div class="scope-dot"></div>
+    </div>
+    <span id="scope-zoom-label">4.0×</span>
+  </div>
+
+  <div id="damage-vignette"></div>
+
+  <div id="reticle-layer" class="hidden">
+    <div id="crosshair">
+      <span class="ch-t"></span><span class="ch-b"></span>
+      <span class="ch-l"></span><span class="ch-r"></span>
+      <span class="ch-dot"></span>
+    </div>
+    <div id="hitmarker"></div>
+    <div id="hud-target-tag" class="hidden"></div>
+  </div>
+
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="score-pill red">RED <strong id="hud-score-red">0</strong></div>
+      <div class="timer-pill">
+        <span id="hud-timer">03:00</span>
+        <small id="hud-room-badge">SOLO</small>
+      </div>
+      <div class="score-pill blue">BLU <strong id="hud-score-blue">0</strong></div>
+      <div class="hud-actions">
+        <button id="btn-mute" class="icon-btn" type="button" aria-label="Toggle sound">🔊</button>
+        <button id="btn-exit" class="icon-btn" type="button" aria-label="Exit match">✕</button>
+      </div>
+    </div>
+
+    <div id="hud-feed"></div>
+
+    <div class="hud-bottom-left">
+      <div class="hp-wrap">
+        <div id="hud-hp-bar"></div>
+        <span id="hud-hp-text">100 HP</span>
+      </div>
+      <div class="ammo-wrap">
+        <strong id="hud-weapon-name">PISTOL</strong>
+        <span id="hud-ammo">12 / 48</span>
+      </div>
+    </div>
+
+    <div class="hud-bottom-right">
+      <div id="weapon-strip"></div>
+      <div class="ctrl-grid">
+        <button id="btn-ads" class="ctrl-btn" type="button">SCOPE</button>
+        <button id="btn-reload" class="ctrl-btn" type="button">RLD</button>
+        <button id="btn-fire" class="ctrl-btn fire-btn" type="button">FIRE</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="lobby-overlay">
+    <div class="lobby-card">
+      <div class="lobby-left">
+        <div class="brand">CAM<span>STRIKE</span> <small>v0.1</small></div>
+        <div id="detector-status" class="status-pill">Loading vision model…</div>
+
+        <div class="field-row">
+          <input id="lobby-name-input" maxlength="14" placeholder="Callsign" value="Player" />
+          <select id="lobby-team-select">
+            <option value="red">Red Team</option>
+            <option value="blue">Blue Team</option>
+            <option value="ffa">Free-For-All</option>
+          </select>
+        </div>
+
+        <div class="field-row">
+          <select id="lobby-mode-select">
+            <option value="tdm">Team Deathmatch</option>
+            <option value="ffa">Free-For-All</option>
+          </select>
+          <select id="lobby-time-select">
+            <option value="120">2 min</option>
+            <option value="180" selected>3 min</option>
+            <option value="300">5 min</option>
+          </select>
+        </div>
+
+        <div class="scan-row">
+          <div class="scan-preview-wrap">
+            <video id="scan-video" autoplay playsinline muted></video>
+            <div class="scan-box"></div>
+          </div>
+          <div class="scan-controls">
+            <div class="swatch-line">
+              <span id="scan-swatch"></span>
+              <span id="scan-status">Outfit not scanned</span>
+            </div>
+            <div id="scan-warn" class="warn-text hidden"></div>
+            <div class="btn-row">
+              <button id="btn-scan-outfit" class="sec-btn" type="button">Scan Outfit</button>
+              <button id="btn-flip-scan" class="sec-btn" type="button">Flip Cam</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lobby-right">
+        <div id="lobby-entry-panel">
+          <button id="btn-create" class="pri-btn" type="button">Create Team Room</button>
+          <div class="join-row">
+            <input id="lobby-code-input" maxlength="6" placeholder="CODE (e.g. K8P4)" />
+            <button id="btn-join" class="sec-btn" type="button">Join</button>
+          </div>
+          <button id="btn-solo" class="ghost-btn" type="button">Solo Target Range (Test Now)</button>
+        </div>
+
+        <div id="lobby-room-panel" class="hidden">
+          <div class="room-header">
+            <span>CODE: <strong id="room-code-display">----</strong></span>
+            <button id="btn-leave-room" class="ghost-btn sm" type="button">Leave</button>
+          </div>
+          <div id="player-list"></div>
+          <button id="btn-start-match" class="pri-btn" type="button">Start Match</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="respawn-overlay" class="hidden">
+    <div class="respawn-card">
+      <h3>TAGGED</h3>
+      <p id="respawn-by">Hit by opponent</p>
+      <div id="respawn-count">3</div>
+    </div>
+  </div>
+
+  <div id="scoreboard-overlay" class="hidden">
+    <div class="score-card">
+      <h2>MATCH COMPLETE</h2>
+      <div id="scoreboard-body"></div>
+      <div class="btn-row">
+        <button id="btn-play-again" class="pri-btn" type="button">Play Again</button>
+        <button id="btn-back-lobby" class="sec-btn" type="button">Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
