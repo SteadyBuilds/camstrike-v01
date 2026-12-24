@@ -3,6 +3,7 @@ export class CameraRig {
     this.stream = null;
     this.track = null;
     this.video = null;
+    this.detCtx = null;
     this.facing = 'environment';
     this.opticalZoom = 1;
     this.maxOpticalZoom = 1;
@@ -94,9 +95,11 @@ export class CameraRig {
     if (detCanvas.width !== targetW || detCanvas.height !== targetH) {
       detCanvas.width = targetW;
       detCanvas.height = targetH;
+      this.detCtx = detCanvas.getContext('2d');
+    } else if (!this.detCtx) {
+      this.detCtx = detCanvas.getContext('2d');
     }
-    const dctx = detCanvas.getContext('2d', { willReadFrequently: true });
-    dctx.drawImage(this.video, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    this.detCtx.drawImage(this.video, sx, sy, sw, sh, 0, 0, targetW, targetH);
     return true;
   }
 
@@ -113,13 +116,22 @@ export class CameraRig {
   }
 }
 
+let scratchCanvas = null;
+let scratchCtx = null;
+
 export function sampleBoxTorso(canvas, box) {
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!scratchCanvas) {
+    scratchCanvas = document.createElement('canvas');
+    scratchCanvas.width = 16;
+    scratchCanvas.height = 16;
+    scratchCtx = scratchCanvas.getContext('2d', { willReadFrequently: true });
+  }
   const x = Math.max(0, Math.floor(box.originX + box.width * 0.25));
   const y = Math.max(0, Math.floor(box.originY + box.height * 0.24));
   const w = Math.max(4, Math.min(canvas.width - x, Math.floor(box.width * 0.5)));
   const h = Math.max(4, Math.min(canvas.height - y, Math.floor(box.height * 0.34)));
-  return extractHsvProfile(ctx.getImageData(x, y, w, h).data);
+  scratchCtx.drawImage(canvas, x, y, w, h, 0, 0, 16, 16);
+  return extractHsvProfile(scratchCtx.getImageData(0, 0, 16, 16).data);
 }
 
 function rgbToHsv(r, g, b) {

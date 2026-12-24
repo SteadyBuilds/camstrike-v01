@@ -20,7 +20,7 @@ const weaponView = new WeaponRenderer();
 
 const myId = (crypto.randomUUID?.() || Math.random().toString(36).slice(2)).slice(0, 8);
 let scanStream = null;
-let scanFacing = 'user';
+let scanFacing = 'environment';
 let myOutfit = null;
 let isHost = false;
 let phase = 'lobby';
@@ -42,7 +42,7 @@ let firing = false;
 let ads = false;
 let currentZoom = 1;
 let targetZoom = 1;
-let aiEnabled = true;
+let aiMode = 'fire'; // 'fire' | 'live' | 'off'
 let nextDetectAt = 0;
 let lastDetBoxes = [];
 
@@ -157,17 +157,19 @@ $('btn-scan-outfit').onclick = () => {
 };
 
 $('btn-ai-toggle').onclick = () => {
-  aiEnabled = !aiEnabled;
-  if (!aiEnabled) lastDetBoxes = [];
-  $('btn-ai-toggle').classList.toggle('off', !aiEnabled);
+  aiMode = aiMode === 'fire' ? 'live' : aiMode === 'live' ? 'off' : 'fire';
+  if (aiMode !== 'live') lastDetBoxes = [];
+  $('btn-ai-toggle').classList.toggle('off', aiMode === 'off');
+  nextDetectAt = 0;
   updatePerfPill();
 };
 
 function updatePerfPill() {
-  const aiLabel = !aiEnabled
+  const tag = aiMode.toUpperCase();
+  const aiLabel = aiMode === 'off'
     ? 'AI OFF'
     : detector.ready
-      ? `AI ${detector.delegate} ${detector.lastMs}ms`
+      ? `AI ${tag} ${detector.lastMs}ms`
       : 'AI loading';
   $('btn-ai-toggle').textContent = `${currentFps} FPS · ${aiLabel}`;
 }
@@ -266,6 +268,7 @@ async function beginMatch(cfg) {
   targetZoom = 1;
   currentZoom = 1;
   nextDetectAt = 0;
+  lastDetBoxes = [];
 
   $('lobby-overlay').classList.add('hidden');
   $('scoreboard-overlay').classList.add('hidden');
@@ -411,7 +414,19 @@ function tryFire() {
   setTimeout(() => ch.classList.remove('bloom'), 70);
   updateHudAmmo();
 
-  resolveShot(w);
+  if (aiMode === 'live') {
+    resolveShot(w);
+  } else if (aiMode === 'fire' && detector.ready && now >= nextDetectAt) {
+    nextDetectAt = now + Math.max(260, detector.lastMs * 1.5);
+    const shotZoom = currentZoom;
+    setTimeout(() => {
+      if (phase !== 'playing') return;
+      if (camera.captureFrame(detCanvas, shotZoom)) {
+        lastDetBoxes = detector.detect(detCanvas);
+        resolveShot(w);
+      }
+    }, 0);
+  }
 }
 
 function resolveShot(w) {
@@ -580,20 +595,22 @@ function loop(now) {
   currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 16);
   camera.applyDigitalZoom(currentZoom);
 
-  if (aiEnabled && detector.ready && now >= nextDetectAt) {
+  if (aiMode === 'live' && detector.ready && now >= nextDetectAt) {
     if (camera.captureFrame(detCanvas, currentZoom)) {
       lastDetBoxes = detector.detect(detCanvas);
-      nextDetectAt = now + Math.max(220, detector.lastMs * 2.5);
+      nextDetectAt = now + Math.max(300, detector.lastMs * 3);
     } else {
       nextDetectAt = now + 200;
     }
   }
 
   const cw = detCanvas.width, ch = detCanvas.height;
-  const centeredBox = lastDetBoxes.find((b) =>
-    cw * 0.5 >= b.originX && cw * 0.5 <= b.originX + b.width &&
-    ch * 0.5 >= b.originY && ch * 0.5 <= b.originY + b.height
-  );
+  const centeredBox = aiMode === 'live'
+    ? lastDetBoxes.find((b) =>
+        cw * 0.5 >= b.originX && cw * 0.5 <= b.originX + b.width &&
+        ch * 0.5 >= b.originY && ch * 0.5 <= b.originY + b.height
+      )
+    : null;
   $('crosshair').classList.toggle('locked', Boolean(centeredBox));
 
   let reloadFrac = 0;
@@ -634,14 +651,16 @@ function loop(now) {
     }
   }
 
-  const normBoxes = cw && ch ? lastDetBoxes.map((b) => ({
-    nx: b.originX / cw, ny: b.originY / ch, nw: b.width / cw, nh: b.height / ch
-  })) : [];
+  const normBoxes = aiMode === 'live' && cw && ch
+    ? lastDetBoxes.map((b) => ({
+        nx: b.originX / cw, ny: b.originY / ch, nw: b.width / cw, nh: b.height / ch
+      }))
+    : [];
 
   weaponView.render(fxCtx, fxCanvas.width, fxCanvas.height, dt, {
     weapon: WEAPONS[wIdx],
     reloadFrac,
-    scoped: ads && wIdx >= 0 && WEAPONS[wIdx].hasScope,
+    scoped: ads && WEAPONS[wIdx].hasScope,
     showWeapon: respawnUntil <= now,
     boxes: normBoxes
   });
