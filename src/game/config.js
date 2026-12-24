@@ -25,8 +25,8 @@ export const WEAPONS = [
     recoilPitch: 4.8,
     recoilYaw: 2.1,
     recoilRecover: 10.5,
-    adsRecoilMult: 0.52,
-    maxPitch: 42,
+    adsRecoilMult: 0.44,
+    maxPitch: 32,
     maxYaw: 18,
     color: '#4f575f'
   },

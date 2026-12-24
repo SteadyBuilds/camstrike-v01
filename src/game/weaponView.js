@@ -37,12 +37,13 @@ export class WeaponRenderer {
     this.swayX = Math.max(-28, Math.min(28, this.swayX - da * 2.2));
     this.swayY = Math.max(-18, Math.min(18, this.swayY + dt * dir * 1.8));
 
-    const ox = da * 11;
-    const oy = -dt * dir * 11;
+    // Stored in 1x unzoomed pixels from center so zoom scales pan distance automatically
+    const dx = da * 11;
+    const dy = -dt * dir * 11;
     for (const list of [this.marks, this.impacts, this.sparks, this.puffs]) {
       for (const item of list) {
-        item.ox += ox;
-        item.oy += oy;
+        item.ux += dx;
+        item.uy += dy;
       }
     }
   }
@@ -65,9 +66,13 @@ export class WeaponRenderer {
 
   triggerSwitch() { this.switchAnim = 1.0; }
 
-  addImpact(nx, ny) {
+  addImpact(nx, ny, w = window.innerWidth, h = window.innerHeight, zoom = 1) {
+    const z = Math.max(1, zoom);
+    const ux = ((nx - 0.5) * w) / z;
+    const uy = ((ny - 0.5) * h) / z;
+
     this.impacts.push({
-      nx, ny, ox: 0, oy: 0,
+      ux, uy, baseZoom: z,
       size: 3.4 + Math.random() * 1.8,
       rot: Math.random() * Math.PI * 2,
       life: 4.5, maxLife: 4.5
@@ -78,9 +83,10 @@ export class WeaponRenderer {
       const a = Math.random() * Math.PI * 2;
       const spd = 75 + Math.random() * 145;
       this.sparks.push({
-        nx, ny, ox: 0, oy: 0,
-        vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd - 45,
+        ux, uy, baseZoom: z,
+        vx: (Math.cos(a) * spd) / z,
+        vy: (Math.sin(a) * spd - 45) / z,
+        grav: 420 / z,
         life: 0.14 + Math.random() * 0.14,
         maxLife: 0.28,
         color: Math.random() < 0.45 ? '#fff3b8' : '#ff9b3d'
@@ -90,9 +96,9 @@ export class WeaponRenderer {
 
     for (let i = 0; i < 2; i++) {
       this.puffs.push({
-        nx, ny, ox: 0, oy: 0,
-        vx: (Math.random() - 0.5) * 28,
-        vy: -16 - Math.random() * 24,
+        ux, uy, baseZoom: z,
+        vx: ((Math.random() - 0.5) * 28) / z,
+        vy: (-16 - Math.random() * 24) / z,
         r: 5 + Math.random() * 4,
         life: 0.30 + Math.random() * 0.16,
         maxLife: 0.46
@@ -101,15 +107,23 @@ export class WeaponRenderer {
     if (this.puffs.length > 36) this.puffs.splice(0, this.puffs.length - 36);
   }
 
-  addMark(nx, ny, label, color = '#ffda6b', isHead = false) {
+  addMark(nx, ny, label, color = '#ffda6b', isHead = false, w = window.innerWidth, h = window.innerHeight, zoom = 1) {
+    const z = Math.max(1, zoom);
     this.marks.push({
-      nx, ny, ox: 0, oy: 0, label, color, isHead,
+      ux: ((nx - 0.5) * w) / z,
+      uy: ((ny - 0.5) * h) / z,
+      baseZoom: z,
+      label, color, isHead,
       life: 1.05, maxLife: 1.05
     });
   }
 
-  render(ctx, w, h, dt, { weapon, reloadFrac, scoped, showWeapon, boxes = [] }) {
+  render(ctx, w, h, dt, { weapon, reloadFrac, scoped, showWeapon, boxes = [], zoom = 1 }) {
     ctx.clearRect(0, 0, w, h);
+
+    const z = Math.max(1, zoom);
+    const cx = w * 0.5;
+    const cy = h * 0.5;
 
     if (showWeapon && boxes.length) {
       ctx.save();
@@ -128,17 +142,17 @@ export class WeaponRenderer {
       ctx.restore();
     }
 
-    // Persistent surface bullet holes
+    // Persistent surface bullet holes scaled & locked relative to current camera zoom
     for (let i = this.impacts.length - 1; i >= 0; i--) {
       const p = this.impacts[i];
       p.life -= dt;
       if (p.life <= 0) { this.impacts.splice(i, 1); continue; }
       const alpha = Math.min(1, p.life / 1.2);
-      const x = p.nx * w + p.ox;
-      const y = p.ny * h + p.oy;
+      const s = Math.max(0.45, Math.min(4.0, z / p.baseZoom));
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.translate(x, y);
+      ctx.translate(cx + p.ux * z, cy + p.uy * z);
+      ctx.scale(s, s);
       ctx.rotate(p.rot);
       ctx.strokeStyle = 'rgba(220, 224, 232, 0.65)';
       ctx.lineWidth = 1.4;
@@ -164,16 +178,15 @@ export class WeaponRenderer {
       const d = this.puffs[i];
       d.life -= dt;
       if (d.life <= 0) { this.puffs.splice(i, 1); continue; }
-      d.ox += d.vx * dt;
-      d.oy += d.vy * dt;
+      d.ux += d.vx * dt;
+      d.uy += d.vy * dt;
       const frac = 1 - d.life / d.maxLife;
-      const x = d.nx * w + d.ox;
-      const y = d.ny * h + d.oy;
+      const s = Math.max(0.45, Math.min(4.0, z / d.baseZoom));
       ctx.save();
       ctx.globalAlpha = (1 - frac) * 0.45;
       ctx.fillStyle = '#d4d8dc';
       ctx.beginPath();
-      ctx.arc(x, y, d.r + frac * 11, 0, Math.PI * 2);
+      ctx.arc(cx + d.ux * z, cy + d.uy * z, (d.r + frac * 11) * s, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -183,30 +196,29 @@ export class WeaponRenderer {
       const s = this.sparks[i];
       s.life -= dt;
       if (s.life <= 0) { this.sparks.splice(i, 1); continue; }
-      s.vy += 420 * dt;
-      s.ox += s.vx * dt;
-      s.oy += s.vy * dt;
-      const x = s.nx * w + s.ox;
-      const y = s.ny * h + s.oy;
+      s.vy += s.grav * dt;
+      s.ux += s.vx * dt;
+      s.uy += s.vy * dt;
+      const scale = Math.max(0.45, Math.min(2.5, z / s.baseZoom));
       ctx.save();
       ctx.globalAlpha = Math.min(1, s.life / 0.12);
       ctx.strokeStyle = s.color;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = Math.max(1, 2 * scale);
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x - s.vx * 0.025, y - s.vy * 0.025);
+      ctx.moveTo(cx + s.ux * z, cy + s.uy * z);
+      ctx.lineTo(cx + (s.ux - s.vx * 0.025) * z, cy + (s.uy - s.vy * 0.025) * z);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Confirmed person hit rings & damage text
+    // Confirmed person hit rings & damage text (text size stays readable across zoom)
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i];
       m.life -= dt;
       if (m.life <= 0) { this.marks.splice(i, 1); continue; }
       const alpha = Math.min(1, m.life / 0.45);
-      const x = m.nx * w + m.ox;
-      const y = m.ny * h + m.oy;
+      const x = cx + m.ux * z;
+      const y = cy + m.uy * z;
       const rise = (1 - m.life / m.maxLife) * 26;
 
       ctx.save();

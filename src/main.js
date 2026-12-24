@@ -449,7 +449,7 @@ function tryFire() {
 
   st.mag--;
   nextFireAt = now + w.fireMs;
-  if (w.use3d) view3d?.playFire();
+  if (w.use3d) view3d?.playFire(ads);
   weaponView.triggerFire(w);
   playShot(w.id);
   navigator.vibrate?.(w.id === 'sniper' ? 35 : 14);
@@ -460,11 +460,11 @@ function tryFire() {
 
   const aimX = 0.5 + recoilYaw / Math.max(1, window.innerWidth);
   const aimY = 0.5 - recoilPitch / Math.max(1, window.innerHeight);
-  weaponView.addImpact(aimX, aimY);
+  weaponView.addImpact(aimX, aimY, fxCanvas.width, fxCanvas.height, currentZoom);
   applyShotRecoil(w);
 
   if (aiMode === 'live') {
-    resolveShot(w, aimX, aimY);
+    resolveShot(w, aimX, aimY, currentZoom);
   } else if (aiMode === 'fire' && detector.ready && now >= nextDetectAt) {
     nextDetectAt = now + Math.max(260, detector.lastMs * 1.5);
     const shotZoom = currentZoom;
@@ -472,13 +472,13 @@ function tryFire() {
       if (phase !== 'playing') return;
       if (camera.captureFrame(detCanvas, shotZoom)) {
         lastDetBoxes = detector.detect(detCanvas);
-        resolveShot(w, aimX, aimY);
+        resolveShot(w, aimX, aimY, shotZoom);
       }
     }, 0);
   }
 }
 
-function resolveShot(w, aimX = 0.5, aimY = 0.5) {
+function resolveShot(w, aimX = 0.5, aimY = 0.5, shotZoom = 1) {
   const cw = detCanvas.width, ch = detCanvas.height;
   if (!cw || !ch || !lastDetBoxes.length) return;
   const cx = cw * aimX, cy = ch * aimY;
@@ -496,7 +496,7 @@ function resolveShot(w, aimX = 0.5, aimY = 0.5) {
   if (net.solo) {
     flashHitMarker(isHead);
     playHit(isHead);
-    weaponView.addMark(aimX, aimY, isHead ? `HEAD +${dmg}` : `+${dmg}`, isHead ? '#ff4d5a' : '#38f2a6', isHead);
+    weaponView.addMark(aimX, aimY, isHead ? `HEAD +${dmg}` : `+${dmg}`, isHead ? '#ff4d5a' : '#38f2a6', isHead, fxCanvas.width, fxCanvas.height, shotZoom);
     let me = players.get(myId);
     if (!me) { me = selfProfile(); players.set(myId, me); }
     me.score += dmg;
@@ -523,7 +523,8 @@ function resolveShot(w, aimX = 0.5, aimY = 0.5) {
     aimX, aimY,
     isHead ? `HEAD -${dmg}` : `${target.name} -${dmg}`,
     isHead ? '#ff4d5a' : '#ffda6b',
-    isHead
+    isHead,
+    fxCanvas.width, fxCanvas.height, shotZoom
   );
 
   net.send('hit', {
@@ -731,7 +732,8 @@ function loop(now) {
     reloadFrac,
     scoped: ads && w.hasScope,
     showWeapon: respawnUntil <= now,
-    boxes: normBoxes
+    boxes: normBoxes,
+    zoom: currentZoom
   });
 }
 

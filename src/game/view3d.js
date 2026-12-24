@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
+const CAM_POS = new THREE.Vector3(0.011, 1.576, -0.101);
 const PIVOT_ORIGIN = new THREE.Vector3(0.011, 1.48, 0.05);
+const REL_PIVOT_ORIGIN = PIVOT_ORIGIN.clone().sub(CAM_POS);
 const HIP_OFFSET = new THREE.Vector3(0, 0, 0);
 const ADS_OFFSET = new THREE.Vector3(0.071, 0.054, 0.02);
 
@@ -58,8 +60,16 @@ export class ViewModel3D {
     this.ready = false;
     this.visible = false;
     this.root = null;
+
+    // Eye-centered recoil group keeps rear aperture + front sight locked to hit pixels
+    this.recoilGroup = new THREE.Group();
+    this.recoilGroup.position.copy(CAM_POS);
+    this.recoilGroup.rotation.order = 'YXZ';
+
     this.pivot = new THREE.Group();
-    this.pivot.position.copy(PIVOT_ORIGIN);
+    this.pivot.position.copy(REL_PIVOT_ORIGIN);
+    this.recoilGroup.add(this.pivot);
+
     this.mixer = null;
     this.actions = {};
     this.activeAction = null;
@@ -83,7 +93,7 @@ export class ViewModel3D {
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.05;
 
     this.scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -91,17 +101,18 @@ export class ViewModel3D {
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.01, 20);
-    this.camera.position.set(0.011, 1.576, -0.101);
-    this.camera.lookAt(0.011, 1.576, 10);
+    this.camera.position.copy(CAM_POS);
+    this.camera.lookAt(CAM_POS.x, CAM_POS.y, 10);
 
-    const hemi = new THREE.HemisphereLight(0xeef4ff, 0x2a2f36, 1.15);
+    const hemi = new THREE.HemisphereLight(0xeef4ff, 0x262b32, 0.95);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff4e0, 2.2);
-    key.position.set(1.5, 4.0, -1.2);
+    // Nudged forward/sideways and softened so the bare wrist stops blowing out
+    const key = new THREE.DirectionalLight(0xfff1dc, 1.45);
+    key.position.set(1.8, 3.6, 0.4);
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0xa8d4ff, 1.1);
+    const rim = new THREE.DirectionalLight(0xa8d4ff, 1.0);
     rim.position.set(-2.0, 2.2, 2.5);
     this.scene.add(rim);
 
@@ -123,7 +134,7 @@ export class ViewModel3D {
     this.muzzleSprite.scale.set(0.24, 0.24, 1);
     this.pivot.add(this.muzzleSprite);
 
-    this.scene.add(this.pivot);
+    this.scene.add(this.recoilGroup);
     this.resize();
   }
 
@@ -167,12 +178,16 @@ export class ViewModel3D {
       mats.forEach((m) => {
         if (!m) return;
         const name = (m.name || '').toLowerCase();
-        if (name.includes('hand') || name.includes('glove')) {
-          m.envMapIntensity = 0.22;
+        if (name.includes('hand')) {
+          m.envMapIntensity = 0.10;
+          if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.88);
+          if (m.color) m.color.multiplyScalar(0.76);
+        } else if (name.includes('glove')) {
+          m.envMapIntensity = 0.18;
         } else if (name.includes('bullet')) {
           m.envMapIntensity = 1.1;
         } else {
-          m.envMapIntensity = 0.85;
+          m.envMapIntensity = 0.95;
         }
         m.needsUpdate = true;
       });
@@ -248,10 +263,16 @@ export class ViewModel3D {
     this.playClip('Holster', 0.03, 1.5);
   }
 
-  playFire() {
-    this.kickBack = Math.min(0.036, this.kickBack + 0.018);
-    this.kickPitch = Math.min(0.055, this.kickPitch + 0.022);
-    this.kickRoll = (Math.random() - 0.5) * 0.022;
+  playFire(isAds = false) {
+    if (isAds) {
+      this.kickBack = Math.min(0.028, this.kickBack + 0.015);
+      this.kickPitch = Math.min(0.022, this.kickPitch + 0.010);
+      this.kickRoll = (Math.random() - 0.5) * 0.012;
+    } else {
+      this.kickBack = Math.min(0.036, this.kickBack + 0.018);
+      this.kickPitch = Math.min(0.055, this.kickPitch + 0.022);
+      this.kickRoll = (Math.random() - 0.5) * 0.022;
+    }
     this.flash = 1.0;
     this.playClip('Fire', 0.01, 1.85);
   }
@@ -292,22 +313,28 @@ export class ViewModel3D {
     const sx = (this.swayX / 28) * 0.014 * breatheScale;
     const sy = -(this.swayY / 18) * 0.011 * breatheScale;
 
-    this.pivot.position.lerpVectors(HIP_OFFSET, ADS_OFFSET, this.adsBlend).add(PIVOT_ORIGIN);
+    this.pivot.position.lerpVectors(HIP_OFFSET, ADS_OFFSET, this.adsBlend).add(REL_PIVOT_ORIGIN);
     this.pivot.position.x += bx + sx;
     this.pivot.position.y += by + sy;
     this.pivot.position.z -= this.kickBack * (ads ? 0.65 : 1);
 
-    // Convert logical recoil pixel offset to camera angular radians
+    this.pivot.rotation.set(
+      -this.kickPitch * (ads ? 0.28 : 0.85),
+      0,
+      this.kickRoll * (ads ? 0.35 : 0.9)
+    );
+
     const halfH = Math.max(1, window.innerHeight * 0.5);
     const tanHalfFov = Math.tan((this.camera.fov * Math.PI) / 360);
-    const recPitchRad = Math.atan((recoilPitch / halfH) * tanHalfFov) * 0.85;
-    const recYawRad = Math.atan((recoilYaw / halfH) * tanHalfFov) * 0.85;
+    const yawRad = Math.atan((recoilYaw / halfH) * tanHalfFov);
+    const pitchRad = Math.atan((recoilPitch / halfH) * tanHalfFov * Math.cos(yawRad));
 
-    // Right-hand rule with camera looking +Z: negative X pitches UP, negative Y yaws RIGHT
-    this.pivot.rotation.set(
-      -(this.kickPitch * (ads ? 0.45 : 0.85) + recPitchRad),
-      -recYawRad,
-      this.kickRoll * (ads ? 0.4 : 0.9)
+    // Exact 1.0 lock in ADS so iron sights track bullet holes; slightly softer in hip-fire
+    const lockStrength = 0.85 + 0.15 * this.adsBlend;
+    this.recoilGroup.rotation.set(
+      -pitchRad * lockStrength,
+      -yawRad * lockStrength,
+      0
     );
 
     this.muzzleLight.intensity = this.flash * 7.5;
