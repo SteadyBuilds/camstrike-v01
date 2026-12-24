@@ -6,10 +6,12 @@ import { CameraRig, findBestOutfitMatch, hsvToCss, sampleBoxTorso } from './game
 import { PersonDetector } from './game/detector.js';
 import { RoomNet } from './game/network.js';
 import { WeaponRenderer } from './game/weaponView.js';
+import { ViewModel3D } from './game/view3d.js';
 import './styles.css';
 
 const $ = (id) => document.getElementById(id);
 const gameVideo = $('game-video');
+const view3dCanvas = $('viewmodel-canvas');
 const fxCanvas = $('fx-canvas');
 const fxCtx = fxCanvas.getContext('2d');
 const detCanvas = document.createElement('canvas');
@@ -17,6 +19,12 @@ const detCanvas = document.createElement('canvas');
 const camera = new CameraRig();
 const detector = new PersonDetector();
 const weaponView = new WeaponRenderer();
+let view3d = null;
+try {
+  view3d = new ViewModel3D(view3dCanvas);
+} catch (err) {
+  $('model-status').textContent = `3D unavailable: ${err.message}`;
+}
 
 const myId = (crypto.randomUUID?.() || Math.random().toString(36).slice(2)).slice(0, 8);
 let scanStream = null;
@@ -42,9 +50,15 @@ let firing = false;
 let ads = false;
 let currentZoom = 1;
 let targetZoom = 1;
-let aiMode = 'fire'; // 'fire' | 'live' | 'off'
+let aiMode = 'fire';
 let nextDetectAt = 0;
 let lastDetBoxes = [];
+
+// Logical recoil state (pixels offset from screen center)
+let recoilPitch = 0;
+let recoilYaw = 0;
+let recoilDir = 1;
+let burstCount = 0;
 
 let fpsFrames = 0;
 let fpsWindowStart = performance.now();
@@ -112,6 +126,7 @@ function broadcastState() {
 function resize() {
   fxCanvas.width = Math.max(1, window.innerWidth);
   fxCanvas.height = Math.max(1, window.innerHeight);
+  view3d?.resize();
 }
 window.addEventListener('resize', resize);
 resize();
@@ -267,6 +282,9 @@ async function beginMatch(cfg) {
   reloadUntil = 0;
   targetZoom = 1;
   currentZoom = 1;
+  recoilPitch = 0;
+  recoilYaw = 0;
+  burstCount = 0;
   nextDetectAt = 0;
   lastDetBoxes = [];
 
@@ -283,6 +301,7 @@ async function beginMatch(cfg) {
   updateHudHp();
   updateHudScores();
   updatePerfPill();
+  if (WEAPONS[wIdx].use3d && view3d?.ready) view3d.playDraw();
 
   try {
     await camera.start('environment', gameVideo);
@@ -297,6 +316,7 @@ function exitToLobby() {
   firing = false;
   ads = false;
   camera.stop();
+  view3d?.setVisible(false);
   $('hud').classList.add('hidden');
   $('reticle-layer').classList.add('hidden');
   $('crosshair').classList.remove('hidden');
@@ -329,7 +349,7 @@ function buildWeaponStrip() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `wpn-chip ${idx === wIdx ? 'active' : ''}`;
-    btn.textContent = w.name;
+    btn.textContent = w.use3d ? `${w.name} 3D` : w.name;
     btn.onclick = () => switchWeapon(idx);
     strip.appendChild(btn);
   });
@@ -337,10 +357,20 @@ function buildWeaponStrip() {
 
 function switchWeapon(idx) {
   if (idx === wIdx || idx < 0 || idx >= WEAPONS.length) return;
+  const prev = WEAPONS[wIdx];
   wIdx = idx;
+  const next = WEAPONS[wIdx];
   reloadUntil = 0;
-  if (ads && !WEAPONS[wIdx].hasScope) toggleAds(false);
+  burstCount = 0;
+  recoilPitch *= 0.3;
+  recoilYaw *= 0.3;
+
+  if (ads && !next.hasScope && !next.use3d) toggleAds(false);
   else if (ads) applyZoomForState();
+
+  if (prev.use3d && !next.use3d) view3d?.playHolster();
+  if (next.use3d) view3d?.playDraw();
+
   weaponView.triggerSwitch();
   playSwitch();
   buildWeaponStrip();
@@ -367,8 +397,11 @@ function startReload() {
   const w = WEAPONS[wIdx];
   const st = ammo[wIdx];
   if (reloadUntil > 0 || st.mag >= w.magSize || st.res <= 0) return;
+  const isEmpty = st.mag === 0;
   reloadTotal = w.reloadMs;
   reloadUntil = performance.now() + w.reloadMs;
+  burstCount = 0;
+  if (w.use3d) view3d?.playReload(isEmpty, w.reloadMs);
   playReload();
   updateHudAmmo();
 }
@@ -387,9 +420,19 @@ function bindTouchBtn(id, onDown, onUp) {
   }
 }
 
-bindTouchBtn('btn-fire', () => { firing = true; tryFire(); }, () => { firing = false; });
+bindTouchBtn('btn-fire', () => { firing = true; tryFire(); }, () => { firing = false; burstCount = 0; });
 bindTouchBtn('btn-reload', () => startReload());
 bindTouchBtn('btn-ads', () => toggleAds());
+
+function applyShotRecoil(w) {
+  burstCount++;
+  const mult = ads ? w.adsRecoilMult : 1;
+  const climbScale = burstCount === 1 ? 0.72 : Math.min(1.25, 0.85 + burstCount * 0.04);
+  recoilPitch = Math.min(w.maxPitch, recoilPitch + w.recoilPitch * mult * climbScale);
+  if (Math.random() < 0.32) recoilDir = -recoilDir;
+  const drift = (0.35 + Math.random() * 0.65) * w.recoilYaw * mult * recoilDir;
+  recoilYaw = Math.max(-w.maxYaw, Math.min(w.maxYaw, recoilYaw + drift));
+}
 
 function tryFire() {
   if (phase !== 'playing' || respawnUntil > performance.now()) return;
@@ -406,16 +449,21 @@ function tryFire() {
 
   st.mag--;
   nextFireAt = now + w.fireMs;
+  if (w.use3d) view3d?.playFire(w.fireMs);
   weaponView.triggerFire(w);
   playShot(w.id);
-  navigator.vibrate?.(w.id === 'sniper' ? 35 : 15);
+  navigator.vibrate?.(w.id === 'sniper' ? 35 : 14);
   const ch = $('crosshair');
   ch.classList.add('bloom');
-  setTimeout(() => ch.classList.remove('bloom'), 70);
+  setTimeout(() => ch.classList.remove('bloom'), 65);
   updateHudAmmo();
 
+  const aimX = 0.5 + recoilYaw / Math.max(1, window.innerWidth);
+  const aimY = 0.5 - recoilPitch / Math.max(1, window.innerHeight);
+  applyShotRecoil(w);
+
   if (aiMode === 'live') {
-    resolveShot(w);
+    resolveShot(w, aimX, aimY);
   } else if (aiMode === 'fire' && detector.ready && now >= nextDetectAt) {
     nextDetectAt = now + Math.max(260, detector.lastMs * 1.5);
     const shotZoom = currentZoom;
@@ -423,16 +471,16 @@ function tryFire() {
       if (phase !== 'playing') return;
       if (camera.captureFrame(detCanvas, shotZoom)) {
         lastDetBoxes = detector.detect(detCanvas);
-        resolveShot(w);
+        resolveShot(w, aimX, aimY);
       }
     }, 0);
   }
 }
 
-function resolveShot(w) {
+function resolveShot(w, aimX = 0.5, aimY = 0.5) {
   const cw = detCanvas.width, ch = detCanvas.height;
   if (!cw || !ch || !lastDetBoxes.length) return;
-  const cx = cw * 0.5, cy = ch * 0.5;
+  const cx = cw * aimX, cy = ch * aimY;
   const tol = (w.spreadPx / Math.max(1, window.innerWidth)) * cw;
 
   const hitBox = lastDetBoxes.find((b) =>
@@ -447,7 +495,7 @@ function resolveShot(w) {
   if (net.solo) {
     flashHitMarker(isHead);
     playHit(isHead);
-    weaponView.addMark(0.5, 0.5, isHead ? `HEAD +${dmg}` : `+${dmg}`, isHead ? '#ff4d5a' : '#38f2a6', isHead);
+    weaponView.addMark(aimX, aimY, isHead ? `HEAD +${dmg}` : `+${dmg}`, isHead ? '#ff4d5a' : '#38f2a6', isHead);
     let me = players.get(myId);
     if (!me) { me = selfProfile(); players.set(myId, me); }
     me.score += dmg;
@@ -471,7 +519,7 @@ function resolveShot(w) {
   flashHitMarker(isHead);
   playHit(isHead);
   weaponView.addMark(
-    0.5, 0.5,
+    aimX, aimY,
     isHead ? `HEAD -${dmg}` : `${target.name} -${dmg}`,
     isHead ? '#ff4d5a' : '#ffda6b',
     isHead
@@ -560,6 +608,7 @@ function updateHudScores() {
 function showScoreboard() {
   phase = 'ended';
   firing = false;
+  view3d?.setVisible(false);
   $('respawn-overlay').classList.add('hidden');
   $('hud').classList.add('hidden');
   $('reticle-layer').classList.add('hidden');
@@ -584,6 +633,8 @@ function loop(now) {
 
   if (phase !== 'playing') return;
 
+  const w = WEAPONS[wIdx];
+
   fpsFrames++;
   if (now - fpsWindowStart >= 500) {
     currentFps = Math.round((fpsFrames * 1000) / (now - fpsWindowStart));
@@ -591,6 +642,16 @@ function loop(now) {
     fpsWindowStart = now;
     updatePerfPill();
   }
+
+  // Smooth recoil recovery & reticle offset
+  const rec = Math.pow(Math.max(0.001, 1 - w.recoilRecover * 0.06), dt * 60);
+  recoilPitch *= rec;
+  recoilYaw *= rec;
+  if (Math.abs(recoilPitch) < 0.05) recoilPitch = 0;
+  if (Math.abs(recoilYaw) < 0.05) recoilYaw = 0;
+  const chEl = $('crosshair');
+  chEl.style.left = `calc(50% + ${recoilYaw.toFixed(1)}px)`;
+  chEl.style.top = `calc(50% - ${recoilPitch.toFixed(1)}px)`;
 
   currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 16);
   camera.applyDigitalZoom(currentZoom);
@@ -611,12 +672,11 @@ function loop(now) {
         ch * 0.5 >= b.originY && ch * 0.5 <= b.originY + b.height
       )
     : null;
-  $('crosshair').classList.toggle('locked', Boolean(centeredBox));
+  chEl.classList.toggle('locked', Boolean(centeredBox));
 
   let reloadFrac = 0;
   if (reloadUntil > 0) {
     if (now >= reloadUntil) {
-      const w = WEAPONS[wIdx];
       const st = ammo[wIdx];
       const take = Math.min(w.magSize - st.mag, st.res);
       st.mag += take;
@@ -628,7 +688,7 @@ function loop(now) {
     }
   }
 
-  if (firing && WEAPONS[wIdx].auto) tryFire();
+  if (firing && w.auto) tryFire();
 
   if (respawnUntil > 0) {
     if (now >= respawnUntil) {
@@ -636,6 +696,7 @@ function loop(now) {
       hp = MATCH_DEFAULTS.maxHp;
       updateHudHp();
       $('respawn-overlay').classList.add('hidden');
+      if (w.use3d) view3d?.playDraw();
     } else {
       $('respawn-count').textContent = Math.ceil((respawnUntil - now) / 1000);
     }
@@ -657,10 +718,16 @@ function loop(now) {
       }))
     : [];
 
+  view3d?.setSway(weaponView.swayX, weaponView.swayY);
+  view3d?.render(dt, {
+    show: Boolean(w.use3d && respawnUntil <= now),
+    ads
+  });
+
   weaponView.render(fxCtx, fxCanvas.width, fxCanvas.height, dt, {
-    weapon: WEAPONS[wIdx],
+    weapon: w,
     reloadFrac,
-    scoped: ads && WEAPONS[wIdx].hasScope,
+    scoped: ads && w.hasScope,
     showWeapon: respawnUntil <= now,
     boxes: normBoxes
   });
@@ -669,4 +736,8 @@ function loop(now) {
 startScanPreview();
 detector.init((msg) => { $('detector-status').textContent = msg; })
   .catch((err) => { $('detector-status').textContent = `Vision unavailable: ${err.message}`; });
+if (view3d) {
+  view3d.load('./assets/m4_pbr.glb', (msg) => { $('model-status').textContent = msg; })
+    .catch((err) => { $('model-status').textContent = `3D load failed: ${err.message}`; });
+}
 requestAnimationFrame(loop);

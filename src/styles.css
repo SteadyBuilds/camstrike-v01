@@ -272,3 +272,15 @@ button { cursor: pointer; font-family: inherit; }
 .perf-pill.off {
   color: var(--muted);
 }
+
+#viewmodel-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+  z-index: 3;
+}
+#game-video {
+  z-index: 1;
+}
