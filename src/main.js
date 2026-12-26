@@ -8,6 +8,8 @@ import { RoomNet } from './game/network.js';
 import { WeaponRenderer } from './game/weaponView.js';
 import { ViewModel3D } from './game/view3d.js';
 import './styles.css';
+import { checkFreshBuild } from './game/autoUpdate.js';
+checkFreshBuild();
 
 const $ = (id) => document.getElementById(id);
 const gameVideo = $('game-video');
@@ -16,6 +18,22 @@ const worldCanvas = $('world-fx-canvas');
 const worldCtx = worldCanvas.getContext('2d');
 const fxCanvas = $('fx-canvas');
 const fxCtx = fxCanvas.getContext('2d');
+
+let fxLastErr = '';
+let fxDiagAt = 0;
+const fxDiagEl = document.createElement('div');
+fxDiagEl.id = 'fx-diag';
+fxDiagEl.className = 'hidden';
+document.body.appendChild(fxDiagEl);
+const setFxErr = (label, err) => {
+  fxLastErr = `${label}: ${err?.message || err}`;
+  fxDiagEl.textContent = `ERR ${fxLastErr}`;
+  fxDiagEl.classList.remove('hidden');
+  fxDiagEl.classList.add('err');
+};
+window.addEventListener('error', (e) => setFxErr('win', e.message || 'error'));
+window.addEventListener('unhandledrejection', (e) => setFxErr('rej', e.reason));
+
 const detCanvas = document.createElement('canvas');
 
 const camera = new CameraRig();
@@ -765,27 +783,48 @@ function loop(now) {
     : [];
 
   view3d?.setSway(weaponView.swayX, weaponView.swayY);
-  view3d?.render(dt, {
-    show: Boolean(w.use3d && respawnUntil <= now),
-    ads,
-    reloading: reloadUntil > 0,
-    recoilPitch,
-    recoilYaw
-  });
+  try {
+    view3d?.render(dt, {
+      show: Boolean(w.use3d && respawnUntil <= now),
+      ads,
+      reloading: reloadUntil > 0,
+      recoilPitch,
+      recoilYaw
+    });
+  } catch (err) { setFxErr('3d', err); }
 
   const showWeapon = respawnUntil <= now;
-  weaponView.renderWorld(worldCtx, worldCanvas.width, worldCanvas.height, dt, {
-    showWeapon,
-    boxes: normBoxes,
-    zoom: currentZoom
-  });
-  weaponView.renderOverlay(fxCtx, fxCanvas.width, fxCanvas.height, dt, {
-    weapon: w,
-    reloadFrac,
-    scoped: ads && w.hasScope,
-    showWeapon,
-    zoom: currentZoom
-  });
+  try {
+    weaponView.renderWorld(worldCtx, worldCanvas.width, worldCanvas.height, dt, {
+      showWeapon,
+      boxes: normBoxes,
+      zoom: currentZoom
+    });
+  } catch (err) { setFxErr('world', err); }
+  try {
+    weaponView.renderOverlay(fxCtx, fxCanvas.width, fxCanvas.height, dt, {
+      weapon: w,
+      reloadFrac,
+      scoped: ads && w.hasScope,
+      showWeapon,
+      zoom: currentZoom
+    });
+  } catch (err) { setFxErr('ov', err); }
+
+  if (now - fxDiagAt >= 200) {
+    fxDiagAt = now;
+    fxDiagEl.classList.remove('hidden');
+    if (fxLastErr) {
+      fxDiagEl.textContent = `ERR ${fxLastErr}`;
+      fxDiagEl.classList.add('err');
+    } else {
+      fxDiagEl.classList.remove('err');
+      fxDiagEl.textContent =
+        `FX imp=${weaponView.impacts.length} spk=${weaponView.sparks.length} ` +
+        `w=${worldCanvas.width}x${worldCanvas.height} ov=${fxCanvas.width}x${fxCanvas.height} ` +
+        `z=${currentZoom.toFixed(1)} 3d=${w.use3d ? 1 : 0}`;
+    }
+  }
 }
 
 startScanPreview();
