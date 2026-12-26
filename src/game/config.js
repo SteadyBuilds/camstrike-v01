@@ -80,10 +80,10 @@ export const WEAPONS = [
       scale: 0.01,
       camPos: [0.011, 1.576, -0.101],
       pivotOrigin: [0.011, 1.48, 0.05],
-      hipOffset: [0, 0, 0],
-      adsOffset: [0.119, 0.041, 0.035],
+      hipOffset: [0.042, 0.020, 0.140],
+      adsOffset: [0.119, 0.048, 0.115],
       hipFov: 62,
-      adsFov: 54,
+      adsFov: 58,
       muzzleLocal: [-0.119, 0.032, 0.175],
       flashScale: 0.15,
       clips: {

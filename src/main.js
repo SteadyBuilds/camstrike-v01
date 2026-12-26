@@ -465,16 +465,19 @@ function tryFire() {
 
   if (aiMode === 'live') {
     resolveShot(w, aimX, aimY, currentZoom);
-  } else if (aiMode === 'fire' && detector.ready && now >= nextDetectAt) {
-    nextDetectAt = now + Math.max(260, detector.lastMs * 1.5);
+  } else if (aiMode === 'fire' && detector.ready && !detector.busy && now >= nextDetectAt) {
     const shotZoom = currentZoom;
-    setTimeout(() => {
-      if (phase !== 'playing') return;
-      if (camera.captureFrame(detCanvas, shotZoom)) {
-        lastDetBoxes = detector.detect(detCanvas);
-        resolveShot(w, aimX, aimY, shotZoom);
+    if (camera.captureFrame(detCanvas, shotZoom)) {
+      nextDetectAt = now + 120;
+      const req = detector.detectAsync(detCanvas);
+      if (req) {
+        req.then((boxes) => {
+          if (phase !== 'playing' || aiMode !== 'fire') return;
+          lastDetBoxes = boxes;
+          resolveShot(w, aimX, aimY, shotZoom);
+        }).catch(() => {});
       }
-    }, 0);
+    }
   }
 }
 
@@ -657,10 +660,17 @@ function loop(now) {
   currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 16);
   camera.applyDigitalZoom(currentZoom);
 
-  if (aiMode === 'live' && detector.ready && now >= nextDetectAt) {
+  if (aiMode === 'live' && detector.ready && !detector.busy && now >= nextDetectAt) {
     if (camera.captureFrame(detCanvas, currentZoom)) {
-      lastDetBoxes = detector.detect(detCanvas);
-      nextDetectAt = now + Math.max(300, detector.lastMs * 3);
+      nextDetectAt = now + 100;
+      const req = detector.detectAsync(detCanvas);
+      if (req) {
+        req.then((boxes) => {
+          if (phase !== 'playing' || aiMode !== 'live') return;
+          lastDetBoxes = boxes;
+          nextDetectAt = performance.now() + 80;
+        }).catch(() => {});
+      }
     } else {
       nextDetectAt = now + 200;
     }

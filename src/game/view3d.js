@@ -302,7 +302,7 @@ export class ViewModel3D {
   resize() {
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+    this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -360,9 +360,10 @@ export class ViewModel3D {
 
   playFire(isAds = false) {
     if (isAds) {
-      this.kickBack = Math.min(0.028, this.kickBack + 0.015);
-      this.kickPitch = Math.min(0.022, this.kickPitch + 0.010);
-      this.kickRoll = (Math.random() - 0.5) * 0.012;
+      const isPistol = this.activeId === 'pistol';
+      this.kickBack = Math.min(isPistol ? 0.020 : 0.028, this.kickBack + 0.014);
+      this.kickPitch = Math.min(isPistol ? 0.011 : 0.022, this.kickPitch + (isPistol ? 0.005 : 0.010));
+      this.kickRoll = (Math.random() - 0.5) * (isPistol ? 0.007 : 0.012);
     } else {
       this.kickBack = Math.min(0.036, this.kickBack + 0.018);
       this.kickPitch = Math.min(0.055, this.kickPitch + 0.022);
