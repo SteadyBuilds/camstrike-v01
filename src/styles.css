@@ -377,3 +377,37 @@ button { cursor: pointer; font-family: inherit; }
 #hud-ammo {
   white-space: nowrap;
 }
+
+/* camstrike-perf-fix */
+.perf-pill {
+  transform: none !important;
+  backface-visibility: visible !important;
+  -webkit-backface-visibility: visible !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  contain: layout style;
+}
+.del-pill {
+  position: absolute;
+  top: calc(max(8px, env(safe-area-inset-top)) + 30px);
+  left: max(10px, env(safe-area-inset-left));
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  pointer-events: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  contain: layout style;
+}
+.del-pill.gpu {
+  color: var(--warn);
+  border-color: rgba(255, 200, 77, 0.45);
+}
+#hud-feed {
+  top: 62px !important;
+}

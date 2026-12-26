@@ -108,9 +108,9 @@ export class CameraRig {
     if (detCanvas.width !== targetW || detCanvas.height !== targetH) {
       detCanvas.width = targetW;
       detCanvas.height = targetH;
-      this.detCtx = detCanvas.getContext('2d');
+      this.detCtx = detCanvas.getContext('2d', { alpha: false });
     } else if (!this.detCtx) {
-      this.detCtx = detCanvas.getContext('2d');
+      this.detCtx = detCanvas.getContext('2d', { alpha: false });
     }
     this.detCtx.drawImage(this.video, sx, sy, sw, sh, 0, 0, targetW, targetH);
     return true;

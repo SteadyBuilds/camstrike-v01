@@ -85,6 +85,10 @@ function resetCamKick() {
 let fpsFrames = 0;
 let fpsWindowStart = performance.now();
 let currentFps = 0;
+let maxFrameMs = 0;
+let lastMaxFrameMs = 0;
+let lastChKey = '';
+let lastScopeTf = '__init__';
 
 const net = new RoomNet({
   peerJoin: () => {
@@ -205,19 +209,35 @@ $('btn-ai-toggle').onclick = () => {
   updatePerfPill();
 };
 
+const btnDelToggle = document.createElement('button');
+btnDelToggle.id = 'btn-del-toggle';
+btnDelToggle.type = 'button';
+btnDelToggle.className = 'del-pill';
+btnDelToggle.textContent = 'WC (CPU)';
+btnDelToggle.onclick = (e) => {
+  e.stopPropagation();
+  const next = detector.delegate === 'CPU' ? 'GPU' : 'CPU';
+  detector.setDelegate(next);
+  updatePerfPill();
+};
+$('hud')?.appendChild(btnDelToggle);
+detector.onDelegateChange = () => updatePerfPill();
+
 function updatePerfPill() {
   const tag = aiMode.toUpperCase();
   const backend = detector.mode === 'worker'
     ? `W${detector.delegate[0]}`
     : detector.mode === 'main'
       ? `M${detector.delegate[0]}`
-      : '..';
-  const aiLabel = aiMode === 'off'
-    ? 'AI OFF'
-    : detector.ready
-      ? `AI ${tag} ${backend} ${detector.lastMs}ms`
-      : 'AI loading';
-  $('btn-ai-toggle').textContent = `${currentFps} FPS · ${aiLabel}`;
+      : '--';
+  const mx = lastMaxFrameMs > 0 ? ` ${Math.round(lastMaxFrameMs)}ms` : '';
+  const ai = aiMode === 'off' ? 'AI OFF' : `${tag} ${backend} ${detector.lastMs || 0}ms`;
+  $('btn-ai-toggle').textContent = `${currentFps}FPS${mx} · ${ai}`;
+  if (btnDelToggle) {
+    const isGpu = detector.delegate === 'GPU';
+    btnDelToggle.textContent = detector.switching ? 'SWITCH…' : isGpu ? 'WG (GPU)' : 'WC (CPU)';
+    btnDelToggle.classList.toggle('gpu', isGpu);
+  }
 }
 
 function genCode() {
@@ -715,16 +735,26 @@ window.addEventListener('deviceorientation', (e) => {
 let lastFrame = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  const rawMs = now - lastFrame;
+  const dt = Math.min(0.05, rawMs / 1000);
   lastFrame = now;
 
-  if (phase !== 'playing') return;
+  if (phase !== 'playing') {
+    maxFrameMs = 0;
+    lastMaxFrameMs = 0;
+    fpsFrames = 0;
+    fpsWindowStart = now;
+    return;
+  }
+  if (rawMs > maxFrameMs && rawMs < 2000) maxFrameMs = rawMs;
 
   const w = WEAPONS[wIdx];
 
   fpsFrames++;
   if (now - fpsWindowStart >= 500) {
     currentFps = Math.round((fpsFrames * 1000) / (now - fpsWindowStart));
+    lastMaxFrameMs = maxFrameMs;
+    maxFrameMs = 0;
     fpsFrames = 0;
     fpsWindowStart = now;
     updatePerfPill();
@@ -736,8 +766,12 @@ function loop(now) {
   if (Math.abs(recoilPitch) < 0.05) recoilPitch = 0;
   if (Math.abs(recoilYaw) < 0.05) recoilYaw = 0;
   const chEl = $('crosshair');
-  chEl.style.left = `calc(50% + ${recoilYaw.toFixed(1)}px)`;
-  chEl.style.top = `calc(50% - ${recoilPitch.toFixed(1)}px)`;
+  const chKey = `${recoilYaw.toFixed(1)},${recoilPitch.toFixed(1)}`;
+  if (chKey !== lastChKey) {
+    lastChKey = chKey;
+    chEl.style.left = `calc(50% + ${recoilYaw.toFixed(1)}px)`;
+    chEl.style.top = `calc(50% - ${recoilPitch.toFixed(1)}px)`;
+  }
 
   const ck = w.camKick || { decay: 7, pulse: 0.025 };
   const cRec = Math.exp(-ck.decay * dt);
@@ -769,9 +803,13 @@ function loop(now) {
   const scopeEl = $('scope-overlay');
   if (scopeEl) {
     scopeEl.classList.toggle('hidden', !scopedNow);
-    scopeEl.style.transform = scopedNow
+    const scopeTf = scopedNow
       ? `translate(${(camKickYaw * 0.28).toFixed(1)}px, ${(-camKickPitch * 0.28).toFixed(1)}px) scale(${(1 + scopePulse * ck.pulse).toFixed(3)}) rotate(${camKickRoll.toFixed(2)}deg)`
       : '';
+    if (scopeTf !== lastScopeTf) {
+      lastScopeTf = scopeTf;
+      scopeEl.style.transform = scopeTf;
+    }
   }
 
   if (aiMode === 'live' && detector.ready && !detector.busy && now >= nextDetectAt) {
@@ -886,7 +924,9 @@ if (view3d) {
   view3d.loadAll(
     WEAPONS.filter((w) => w.use3d && w.model),
     (msg) => { $('model-status').textContent = msg; }
-  ).catch((err) => { $('model-status').textContent = `3D load failed: ${err.message}`; });
+  ).then(() => {
+    try { view3d.prewarm?.(); } catch {}
+  }).catch((err) => { $('model-status').textContent = `3D load failed: ${err.message}`; });
 }
 requestAnimationFrame(loop);
 

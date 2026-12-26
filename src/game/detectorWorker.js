@@ -5,11 +5,13 @@ const WASM_URL =
 
 let detector = null;
 let vision = null;
-let delegate = 'GPU';
+let delegate = 'CPU';
 let cachedBytes = null;
+let switching = false;
 let lastTs = -1;
 let scratchCanvas = null;
 let scratchCtx = null;
+let scratchMode = '';
 
 async function createDetector(bytes, del) {
   if (!vision) vision = await FilesetResolver.forVisionTasks(WASM_URL);
@@ -22,24 +24,59 @@ async function createDetector(bytes, del) {
   });
 }
 
-async function initDetector(bytes) {
+async function initDetector(bytes, preferred = 'CPU') {
   self.postMessage({ type: 'status', message: 'Initializing vision worker…' });
+  const first = preferred === 'GPU' ? 'GPU' : 'CPU';
+  const second = first === 'GPU' ? 'CPU' : 'GPU';
   try {
-    detector = await createDetector(bytes, 'GPU');
-    delegate = 'GPU';
+    detector = await createDetector(bytes, first);
+    delegate = first;
   } catch {
-    detector = await createDetector(bytes, 'CPU');
-    delegate = 'CPU';
+    detector = await createDetector(bytes, second);
+    delegate = second;
   }
   cachedBytes = bytes;
+  lastTs = -1;
   self.postMessage({ type: 'ready', delegate });
+}
+
+async function switchDelegate(want) {
+  const target = want === 'GPU' ? 'GPU' : 'CPU';
+  if (!cachedBytes || target === delegate) {
+    self.postMessage({ type: 'delegate', delegate });
+    return;
+  }
+  try { detector?.close?.(); } catch {}
+  detector = null;
+  try {
+    detector = await createDetector(cachedBytes, target);
+    delegate = target;
+  } catch {
+    detector = await createDetector(cachedBytes, 'CPU');
+    delegate = 'CPU';
+  }
+  lastTs = -1;
+  self.postMessage({ type: 'delegate', delegate });
 }
 
 function toSource(bitmap, width, height) {
   if (typeof OffscreenCanvas === 'undefined') return bitmap;
-  if (!scratchCanvas || scratchCanvas.width !== width || scratchCanvas.height !== height) {
+  const wantMode = delegate === 'CPU' ? 'cpu' : 'gpu';
+  if (
+    !scratchCanvas ||
+    scratchCanvas.width !== width ||
+    scratchCanvas.height !== height ||
+    scratchMode !== wantMode
+  ) {
     scratchCanvas = new OffscreenCanvas(width, height);
-    scratchCtx = scratchCanvas.getContext('2d');
+    scratchCtx =
+      scratchCanvas.getContext(
+        '2d',
+        delegate === 'CPU'
+          ? { willReadFrequently: true, alpha: false }
+          : { alpha: false }
+      ) || scratchCanvas.getContext('2d');
+    scratchMode = wantMode;
   }
   scratchCtx.drawImage(bitmap, 0, 0, width, height);
   return scratchCanvas;
@@ -51,22 +88,34 @@ self.onmessage = async (e) => {
 
   if (msg.type === 'init') {
     try {
-      const bytes = new Uint8Array(msg.modelBytes);
-      await initDetector(bytes);
+      await initDetector(new Uint8Array(msg.modelBytes), msg.delegate || 'CPU');
     } catch (err) {
-      self.postMessage({
-        type: 'init-error',
-        error: err?.message || String(err)
-      });
+      self.postMessage({ type: 'init-error', error: err?.message || String(err) });
+    }
+    return;
+  }
+
+  if (msg.type === 'set-delegate') {
+    switching = true;
+    try {
+      await switchDelegate(msg.delegate);
+    } catch (err) {
+      self.postMessage({ type: 'delegate', delegate, error: err?.message || String(err) });
+    } finally {
+      switching = false;
     }
     return;
   }
 
   if (msg.type === 'detect') {
     const { id, bitmap, width, height } = msg;
-    if (!detector) {
+    if (switching || !detector) {
       bitmap?.close?.();
-      self.postMessage({ type: 'error', id, error: 'Detector not ready' });
+      self.postMessage({
+        type: 'error',
+        id,
+        error: switching ? 'Switching backend' : 'Detector not ready'
+      });
       return;
     }
     try {
@@ -94,7 +143,6 @@ self.onmessage = async (e) => {
         }
       }
 
-      cachedBytes = null;
       const ms = Math.round(performance.now() - t0);
       const boxes = (res?.detections || []).map((d) => ({
         score: d.categories?.[0]?.score || 0,
@@ -105,11 +153,7 @@ self.onmessage = async (e) => {
       }));
       self.postMessage({ type: 'result', id, boxes, ms, delegate });
     } catch (err) {
-      self.postMessage({
-        type: 'error',
-        id,
-        error: err?.message || String(err)
-      });
+      self.postMessage({ type: 'error', id, error: err?.message || String(err) });
     } finally {
       bitmap?.close?.();
     }

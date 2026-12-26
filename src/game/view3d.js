@@ -88,6 +88,7 @@ export class ViewModel3D {
       canvas,
       alpha: true,
       antialias: true,
+      stencil: false,
       powerPreference: 'high-performance'
     });
     this.renderer.setClearColor(0x000000, 0);
@@ -392,6 +393,36 @@ export class ViewModel3D {
     this.swayY = swayY;
   }
 
+  prewarm() {
+    if (!this.entries.size) return;
+    const saved = [];
+    const seenTex = new Set();
+    const lightParent = this.muzzleLight.parent;
+    const spriteParent = this.muzzleSprite.parent;
+    if (!lightParent) this.scene.add(this.muzzleLight);
+    if (!spriteParent) this.scene.add(this.muzzleSprite);
+    for (const entry of this.entries.values()) {
+      saved.push([entry.recoilGroup, entry.recoilGroup.visible]);
+      entry.recoilGroup.visible = true;
+      entry.pivot.traverse((obj) => {
+        const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+        for (const mat of mats) {
+          for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+            const tex = mat[k];
+            if (tex?.isTexture && !seenTex.has(tex)) {
+              seenTex.add(tex);
+              try { this.renderer.initTexture?.(tex); } catch {}
+            }
+          }
+        }
+      });
+    }
+    try { this.renderer.compile(this.scene, this.camera); } catch {}
+    for (const [grp, vis] of saved) grp.visible = vis;
+    if (!lightParent) this.scene.remove(this.muzzleLight);
+    if (!spriteParent) this.scene.remove(this.muzzleSprite);
+  }
+
   render(dt, { show, ads, reloading = false, recoilPitch = 0, recoilYaw = 0 }) {
     const entry = this.active;
     this.setVisible(Boolean(show && entry));
@@ -443,7 +474,7 @@ export class ViewModel3D {
     const adsFlashMult = 1 - this.adsBlend * 0.28;
     this.muzzleLight.intensity = this.flash * (ads ? 5.2 : 7.5);
     this.muzzleSprite.material.opacity = this.flash * (ads ? 0.78 : 1);
-    this.muzzleSprite.material.rotation = Math.random() * Math.PI * 2;
+    if (this.flash > 0) this.muzzleSprite.material.rotation = Math.random() * Math.PI * 2;
     const fScale = entry.flashScale * (0.68 + this.flash * 0.55) * adsFlashMult;
     this.muzzleSprite.scale.set(fScale, fScale, 1);
 

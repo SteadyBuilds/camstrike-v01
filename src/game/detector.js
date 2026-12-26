@@ -36,9 +36,7 @@ async function cacheModel(bytes) {
     const db = await openDb();
     const tx = db.transaction(STORE_NAME, 'readwrite');
     tx.objectStore(STORE_NAME).put(bytes, MODEL_KEY);
-  } catch {
-    /* ignore storage limits or private mode */
-  }
+  } catch {}
 }
 
 export class PersonDetector {
@@ -48,12 +46,15 @@ export class PersonDetector {
     this.mode = 'none';
     this.ready = false;
     this.busy = false;
+    this.switching = false;
+    this.pendingDelegate = null;
+    this.onDelegateChange = null;
     this.reqId = 0;
     this.pending = new Map();
     this.lastTs = -1;
     this.lastBoxes = [];
     this.lastMs = 0;
-    this.delegate = 'GPU';
+    this.delegate = 'CPU';
   }
 
   async init(onStatus = () => {}) {
@@ -75,6 +76,7 @@ export class PersonDetector {
         this.delegate = del;
         this.ready = true;
         onStatus(`Vision ready (Worker ${del})`);
+        this.onDelegateChange?.(del);
         return;
       } catch {
         this.terminateWorker();
@@ -83,6 +85,30 @@ export class PersonDetector {
     }
 
     await this.initMainThread(bytes, onStatus);
+    this.onDelegateChange?.(this.delegate);
+  }
+
+  _flushDelegate() {
+    if (!this.pendingDelegate || this.busy || this.switching || !this.worker) return;
+    const want = this.pendingDelegate;
+    this.pendingDelegate = null;
+    if (want === this.delegate) {
+      this.onDelegateChange?.(this.delegate);
+      return;
+    }
+    this.switching = true;
+    this.busy = true;
+    this.lastMs = 0;
+    this.onDelegateChange?.(this.delegate);
+    this.worker.postMessage({ type: 'set-delegate', delegate: want });
+  }
+
+  setDelegate(next) {
+    const want = next === 'GPU' ? 'GPU' : 'CPU';
+    if (this.mode !== 'worker' || !this.worker) return;
+    if (want === this.delegate && !this.switching) return;
+    this.pendingDelegate = want;
+    this._flushDelegate();
   }
 
   initWorker(bytes, onStatus) {
@@ -106,12 +132,17 @@ export class PersonDetector {
         } else if (msg.type === 'ready') {
           if (!settled) {
             settled = true;
-            resolve(msg.delegate || 'GPU');
+            resolve(msg.delegate || 'CPU');
           }
         } else if (msg.type === 'init-error') {
           failInit(new Error(msg.error || 'Worker init failed'));
         } else if (msg.type === 'delegate') {
-          this.delegate = msg.delegate;
+          this.delegate = msg.delegate || this.delegate;
+          this.switching = false;
+          this.busy = false;
+          this.lastMs = 0;
+          this.onDelegateChange?.(this.delegate);
+          this._flushDelegate();
         } else if (msg.type === 'result') {
           this.lastMs = msg.ms;
           this.lastBoxes = msg.boxes;
@@ -122,6 +153,7 @@ export class PersonDetector {
             this.pending.delete(msg.id);
             p.resolve(msg.boxes);
           }
+          this._flushDelegate();
         } else if (msg.type === 'error') {
           this.busy = false;
           const p = this.pending.get(msg.id);
@@ -129,6 +161,7 @@ export class PersonDetector {
             this.pending.delete(msg.id);
             p.reject(new Error(msg.error || 'Worker detect failed'));
           }
+          this._flushDelegate();
         }
       };
 
@@ -138,13 +171,14 @@ export class PersonDetector {
           failInit(err);
           return;
         }
+        this.switching = false;
         this.busy = false;
         for (const p of this.pending.values()) p.reject(err);
         this.pending.clear();
       };
 
       const bufCopy = bytes.slice(0).buffer;
-      worker.postMessage({ type: 'init', modelBytes: bufCopy }, [bufCopy]);
+      worker.postMessage({ type: 'init', modelBytes: bufCopy, delegate: this.delegate }, [bufCopy]);
     });
   }
 
@@ -153,7 +187,9 @@ export class PersonDetector {
       this.worker.terminate();
       this.worker = null;
     }
+    this.switching = false;
     this.busy = false;
+    this.pendingDelegate = null;
     this.pending.clear();
   }
 
@@ -170,13 +206,13 @@ export class PersonDetector {
       });
 
     try {
-      this.detector = await make('GPU');
-      this.delegate = 'GPU';
-      onStatus('Vision ready (GPU fallback)');
-    } catch {
       this.detector = await make('CPU');
       this.delegate = 'CPU';
       onStatus('Vision ready (CPU fallback)');
+    } catch {
+      this.detector = await make('GPU');
+      this.delegate = 'GPU';
+      onStatus('Vision ready (GPU fallback)');
     }
     this.mode = 'main';
     this.ready = true;
@@ -200,7 +236,7 @@ export class PersonDetector {
   }
 
   detectAsync(canvas) {
-    if (!this.ready || this.busy) return null;
+    if (!this.ready || this.busy || this.switching) return null;
     if (this.mode === 'main') return Promise.resolve(this.detect(canvas));
     if (!this.worker) return null;
 
