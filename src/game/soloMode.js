@@ -1,6 +1,6 @@
-// Solo AR Gyro Wave Mode v0.1.26
-// Fixes landscape gyro pitch, guarantees enemy visibility, adds PUBG-style radar,
-// directional hit indicator arc, and Web Audio 3D stereo panning.
+// Solo AR Gyro Wave Mode v0.1.27
+// Circular 360° radar (player center + wide-angle FOV cone + enemy dots),
+// directional red hit arcs, and Web Audio 3D stereo enemy gunshots.
 
 const DIFFICULTIES = {
   easy:   { label: 'EASY',   acc: 0.35, dmg: 8,  telegraph: 0.50, fireMin: 2.4, fireMax: 3.6, hp: 70,  speed: 5,  baseCount: 3 },
@@ -8,8 +8,8 @@ const DIFFICULTIES = {
   hard:   { label: 'HARD',   acc: 0.78, dmg: 22, telegraph: 0.24, fireMin: 1.1, fireMax: 2.0, hp: 130, speed: 14, baseCount: 5 },
 };
 
-const FOV_X = 72; // horizontal FOV in degrees
-const FOV_Y = 48; // vertical FOV in degrees
+const FOV_X = 72; // horizontal wide-angle FOV in degrees
+const FOV_Y = 48;
 
 let active = false;
 let difficulty = 'medium';
@@ -18,11 +18,10 @@ let cfg = DIFFICULTIES.medium;
 let wave = 1;
 let enemies = [];
 let tracers = [];
-let hitIndicators = []; // PUBG-style directional red arcs { dyaw, life, maxLife }
+let hitIndicators = [];
 let nextId = 1;
 let waveClearTimer = 0;
 
-// Player orientation (yaw/pitch in degrees)
 let yaw = 0;
 let pitch = 0;
 let baseYaw = null;
@@ -30,17 +29,14 @@ let baseBeta = null;
 let gyroReady = false;
 let gyroListenerAttached = false;
 
-// Touch-drag fallback
 let dragActive = false;
 let lastTouchX = 0;
 let lastTouchY = 0;
 
-// Banner & audio
 let bannerText = '';
 let bannerTimer = 0;
 let sfxCtx = null;
 
-// Callbacks from main.js
 let onPlayerHit = null;
 let onWaveChange = null;
 
@@ -50,7 +46,6 @@ function normAngle(a) {
   return a;
 }
 
-// 3D stereo-panned enemy gunshot (-1 left ear, +1 right ear)
 function playEnemyShot3D(dyaw) {
   try {
     if (!sfxCtx) {
@@ -87,7 +82,7 @@ function playEnemyShot3D(dyaw) {
     }
     src.start(now);
   } catch {
-    // Ignore audio errors silently
+    // ignore audio errors
   }
 }
 
@@ -97,7 +92,6 @@ function handleOrientation(e) {
   if (baseYaw === null) baseYaw = e.alpha;
   yaw = normAngle(baseYaw - e.alpha);
 
-  // Calibrate vertical pitch relative to how player is holding phone in landscape
   const isLandscape = window.innerWidth >= window.innerHeight;
   const tilt = isLandscape ? (e.gamma ?? 0) : (e.beta ?? 0);
   if (baseBeta === null) baseBeta = tilt;
@@ -140,18 +134,13 @@ function attachGyroAndTouch() {
 }
 
 function spawnEnemy(index, total) {
-  // Always place the first enemy right in front of you (yaw 0, pitch 0),
-  // spread the rest evenly around a manageable forward arc.
-  let spawnYaw = 0;
+  let spawnYaw = normAngle(yaw);
   if (index > 0) {
-    const spread = Math.min(180, total * 42);
+    const spread = Math.min(240, total * 55);
     spawnYaw = normAngle(yaw + ((index / Math.max(1, total - 1)) - 0.5) * spread + (Math.random() - 0.5) * 18);
-  } else {
-    spawnYaw = normAngle(yaw);
   }
-
   const spawnPitch = index === 0 ? 0 : (Math.random() - 0.5) * 10;
-  const dist = 0.88 + Math.random() * 0.30;
+  const dist = 0.85 + Math.random() * 0.35; // 0.85..1.2 (larger = closer)
   const dir = Math.random() < 0.5 ? -1 : 1;
 
   enemies.push({
@@ -271,6 +260,74 @@ export function checkSoloShot(aimX, aimY, w, h, damage) {
   return null;
 }
 
+function drawCircularRadar(ctx, w, h) {
+  const r = Math.max(46, Math.min(62, Math.min(w, h) * 0.13));
+  const rx = 20 + r;
+  const ry = 76 + r;
+
+  ctx.save();
+
+  // Radar background circle
+  ctx.beginPath();
+  ctx.arc(rx, ry, r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(8, 14, 24, 0.72)';
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(56, 242, 166, 0.45)';
+  ctx.stroke();
+
+  // Inner range ring
+  ctx.beginPath();
+  ctx.arc(rx, ry, r * 0.52, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Wide-angle FOV cone pointing UP (-PI/2)
+  const halfFov = ((FOV_X * 0.5) * Math.PI) / 180;
+  ctx.beginPath();
+  ctx.moveTo(rx, ry);
+  ctx.arc(rx, ry, r - 1, -Math.PI / 2 - halfFov, -Math.PI / 2 + halfFov);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(56, 242, 166, 0.22)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 242, 166, 0.65)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Player dot at center
+  ctx.beginPath();
+  ctx.arc(rx, ry, 4, 0, Math.PI * 2);
+  ctx.fillStyle = '#38f2a6';
+  ctx.fill();
+
+  // Enemy dots placed by exact relative angle (dyaw) and distance
+  for (const e of enemies) {
+    const dyaw = normAngle(e.yaw - yaw);
+    const rad = -Math.PI / 2 + (dyaw * Math.PI) / 180;
+    // Invert e.dist (0.85 far -> edge, 1.2 near -> closer to center)
+    const distNorm = Math.max(0.28, Math.min(0.88, 1.28 - e.dist * 0.72));
+    const ex = rx + Math.cos(rad) * (r * distNorm);
+    const ey = ry + Math.sin(rad) * (r * distNorm);
+
+    ctx.beginPath();
+    ctx.arc(ex, ey, e.telegraph > 0 ? 5.2 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = e.telegraph > 0 ? '#ffb703' : '#ff4d5a';
+    ctx.shadowColor = e.telegraph > 0 ? '#ffb703' : '#ff4d5a';
+    ctx.shadowBlur = e.telegraph > 0 ? 10 : 5;
+    ctx.fill();
+  }
+
+  // Build & enemy count badge right under the radar
+  ctx.shadowBlur = 0;
+  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.fillText(`v0.1.27 · ${enemies.length} LEFT`, rx, ry + r + 14);
+
+  ctx.restore();
+}
+
 export function updateAndDrawSolo(ctx, w, h, dt) {
   if (!active) return;
 
@@ -316,7 +373,6 @@ export function updateAndDrawSolo(ctx, w, h, dt) {
           });
         }
 
-        // Always show directional red arc from the shooter's direction
         hitIndicators.push({ dyaw, life: 0.75, maxLife: 0.75 });
 
         if (Math.random() < cfg.acc && onPlayerHit) {
@@ -334,7 +390,7 @@ export function updateAndDrawSolo(ctx, w, h, dt) {
 
   ctx.save();
 
-  // 1. Draw stick-man / tactical vector silhouette enemies
+  // 1. Stick-man / tactical vector silhouette enemies
   for (const e of enemies) {
     const p = projectEnemy(e, w, h);
     if (!p) continue;
@@ -370,7 +426,6 @@ export function updateAndDrawSolo(ctx, w, h, dt) {
     ctx.lineTo(p.sx + p.width * 0.38, p.shoulderY + p.height * 0.06 + bob);
     ctx.stroke();
 
-    // Vector weapon
     ctx.lineWidth = Math.max(3.5, p.height * 0.048);
     ctx.beginPath();
     ctx.moveTo(p.sx + p.width * 0.25, p.shoulderY + p.height * 0.06 + bob);
@@ -385,7 +440,6 @@ export function updateAndDrawSolo(ctx, w, h, dt) {
       ctx.fill();
     }
 
-    // HP bar
     const bw = p.width * 0.95;
     const bx = p.sx - bw * 0.5;
     const by = p.headY - p.headR - 12 + bob;
@@ -412,7 +466,7 @@ export function updateAndDrawSolo(ctx, w, h, dt) {
     ctx.stroke();
   }
 
-  // 3. PUBG-style directional red hit-indicator arcs around center crosshair
+  // 3. Directional red hit-indicator arcs
   ctx.shadowBlur = 0;
   const cx = w * 0.5;
   const cy = h * 0.5;
@@ -422,7 +476,6 @@ export function updateAndDrawSolo(ctx, w, h, dt) {
     hi.life -= dt;
     if (hi.life <= 0) { hitIndicators.splice(i, 1); continue; }
     const a = hi.life / hi.maxLife;
-    // Map dyaw (-180..180) to canvas angle (-PI/2 is straight ahead/top)
     const ang = -Math.PI / 2 + (hi.dyaw * Math.PI) / 180;
     ctx.strokeStyle = `rgba(255, 59, 79, ${a.toFixed(2)})`;
     ctx.lineWidth = 5;
@@ -431,46 +484,10 @@ export function updateAndDrawSolo(ctx, w, h, dt) {
     ctx.stroke();
   }
 
-  // 4. PUBG-style top mini-radar compass strip showing enemy blips
-  const rW = Math.min(w * 0.48, 280);
-  const rX = cx - rW * 0.5;
-  const rY = 58;
-  ctx.fillStyle = 'rgba(10, 15, 25, 0.55)';
-  ctx.fillRect(rX, rY, rW, 18);
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(rX, rY, rW, 18);
-  // Center tick (straight ahead)
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(cx - 1, rY, 2, 18);
+  // 4. Circular 360° radar (you in center + wide-angle FOV cone + enemy dots)
+  drawCircularRadar(ctx, w, h);
 
-  for (const e of enemies) {
-    const dyaw = normAngle(e.yaw - yaw);
-    const norm = Math.max(-1, Math.min(1, dyaw / 120));
-    const bx = cx + norm * (rW * 0.46);
-    ctx.fillStyle = e.telegraph > 0 ? '#ffb703' : '#ff4d5a';
-    ctx.beginPath();
-    ctx.arc(bx, rY + 9, e.telegraph > 0 ? 4.5 : 3.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // 5. Off-screen side arrows
-  for (const e of enemies) {
-    const dyaw = normAngle(e.yaw - yaw);
-    if (Math.abs(dyaw) <= FOV_X * 0.65) continue;
-    const isRight = dyaw > 0;
-    const ax = isRight ? w - 26 : 26;
-    const ay = h * 0.5;
-    ctx.fillStyle = e.telegraph > 0 ? '#ffb703' : '#ff4d5a';
-    ctx.beginPath();
-    ctx.moveTo(ax, ay - 9);
-    ctx.lineTo(ax + (isRight ? 10 : -10), ay);
-    ctx.lineTo(ax, ay + 9);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // 6. Wave banner
+  // 5. Wave banner
   if (bannerTimer > 0) {
     ctx.globalAlpha = Math.min(1, bannerTimer);
     ctx.font = 'bold 28px system-ui, sans-serif';
