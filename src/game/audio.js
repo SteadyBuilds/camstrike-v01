@@ -157,7 +157,7 @@ export function playShot(weaponId) {
     if (playBuffer('sniper', 1.15, 0.98 + Math.random() * 0.04)) return;
   } else if (weaponId === 'shotgun') {
     if (playBuffer('shotgun', 1.1, 0.98 + Math.random() * 0.04)) {
-      const pumpDelaySec = 0.42; // tune this (0.30 - 0.55) to lock onto the 3D pump hand
+      const pumpDelaySec = 0.18; // synced to fast 3D shotgun pump animation
       if (ctx) {
         const buf = buffers.get('shotgun_pump');
         const out = ensureGraph();
@@ -165,7 +165,7 @@ export function playShot(weaponId) {
           const pSrc = ctx.createBufferSource();
           pSrc.buffer = buf;
           const pGain = ctx.createGain();
-          pGain.gain.value = 0.9;
+          pGain.gain.value = 0.95;
           pSrc.connect(pGain).connect(out);
           pSrc.start(ctx.currentTime + pumpDelaySec);
         }
