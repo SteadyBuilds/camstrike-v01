@@ -342,3 +342,13 @@ button { cursor: pointer; font-family: inherit; }
 #world-fx-canvas { z-index: 2 !important; }
 #viewmodel-canvas { z-index: 3 !important; }
 #fx-canvas { z-index: 4 !important; }
+
+/* camstrike-scope-recoil */
+#scope-overlay {
+  inset: -18vh -18vw !important;
+  transform-origin: center center;
+  will-change: transform;
+}
+#scope-zoom-label {
+  top: 26.5% !important;
+}

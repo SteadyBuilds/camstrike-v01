@@ -65,6 +65,21 @@ let recoilPitch = 0;
 let recoilYaw = 0;
 let recoilDir = 1;
 let burstCount = 0;
+let camKickPitch = 0;
+let camKickYaw = 0;
+let camKickRoll = 0;
+let camKickDir = 1;
+let scopePulse = 0;
+let lastCamState = { shiftX: 0, shiftY: 0, kickZoom: 1 };
+function resetCamKick() {
+  camKickPitch = 0;
+  camKickYaw = 0;
+  camKickRoll = 0;
+  scopePulse = 0;
+  lastCamState = { shiftX: 0, shiftY: 0, kickZoom: 1 };
+  const s = $('scope-overlay');
+  if (s) s.style.transform = '';
+}
 
 let fpsFrames = 0;
 let fpsWindowStart = performance.now();
@@ -323,6 +338,7 @@ async function beginMatch(cfg) {
   recoilPitch = 0;
   recoilYaw = 0;
   burstCount = 0;
+  resetCamKick();
   nextDetectAt = 0;
   lastDetBoxes = [];
   detector.lastMs = 0;
@@ -360,6 +376,7 @@ function exitToLobby() {
   $('reticle-layer').classList.add('hidden');
   $('crosshair').classList.remove('hidden');
   $('scope-overlay').classList.add('hidden');
+  resetCamKick();
   $('respawn-overlay').classList.add('hidden');
   $('scoreboard-overlay').classList.add('hidden');
   $('lobby-overlay').classList.remove('hidden');
@@ -403,6 +420,7 @@ function switchWeapon(idx) {
   burstCount = 0;
   recoilPitch *= 0.3;
   recoilYaw *= 0.3;
+  resetCamKick();
 
   if (ads && !next.hasScope && !next.use3d) toggleAds(false);
   else if (ads) applyZoomForState();
@@ -472,6 +490,16 @@ function applyShotRecoil(w) {
   if (Math.random() < 0.32) recoilDir = -recoilDir;
   const drift = (0.35 + Math.random() * 0.65) * w.recoilYaw * mult * recoilDir;
   recoilYaw = Math.max(-w.maxYaw, Math.min(w.maxYaw, recoilYaw + drift));
+
+  const ck = w.camKick || { kickY: 16, kickX: 5, roll: 0.8, maxY: 36, maxX: 16, decay: 7, pulse: 0.025 };
+  const sScale = Math.max(0.75, Math.min(1.6, window.innerHeight / 360));
+  const kMult = ads ? 1 : 0.32;
+  if (Math.random() < 0.48) camKickDir = -camKickDir;
+  camKickPitch = Math.min(ck.maxY * sScale, camKickPitch + ck.kickY * kMult * sScale);
+  const diag = (0.55 + Math.random() * 0.45) * ck.kickX * kMult * sScale * camKickDir;
+  camKickYaw = Math.max(-ck.maxX * sScale, Math.min(ck.maxX * sScale, camKickYaw + diag));
+  camKickRoll = Math.max(-3.6, Math.min(3.6, camKickRoll + camKickDir * ck.roll * kMult * (0.75 + Math.random() * 0.45)));
+  scopePulse = Math.min(1.3, scopePulse + (ads ? 1 : 0.35));
 }
 
 function tryFire() {
@@ -498,8 +526,13 @@ function tryFire() {
   setTimeout(() => ch.classList.remove('bloom'), 65);
   updateHudAmmo();
 
-  const aimX = 0.5 + recoilYaw / Math.max(1, window.innerWidth);
-  const aimY = 0.5 - recoilPitch / Math.max(1, window.innerHeight);
+  const vw = Math.max(1, window.innerWidth);
+  const vh = Math.max(1, window.innerHeight);
+  const screenAimX = ads ? 0.5 : 0.5 + recoilYaw / vw;
+  const screenAimY = ads ? 0.5 : 0.5 - recoilPitch / vh;
+  const kz = Math.max(0.5, lastCamState.kickZoom || 1);
+  const aimX = Math.max(0, Math.min(1, 0.5 + ((screenAimX - 0.5) * vw - lastCamState.shiftX) / (vw * kz)));
+  const aimY = Math.max(0, Math.min(1, 0.5 + ((screenAimY - 0.5) * vh - lastCamState.shiftY) / (vh * kz)));
   weaponView.addImpact(aimX, aimY, fxCanvas.width, fxCanvas.height, currentZoom);
   applyShotRecoil(w);
 
@@ -658,6 +691,7 @@ function showScoreboard() {
   $('hud').classList.add('hidden');
   $('reticle-layer').classList.add('hidden');
   $('scope-overlay').classList.add('hidden');
+  resetCamKick();
   $('scoreboard-overlay').classList.remove('hidden');
 
   const sorted = Array.from(players.values()).sort((a, b) => (b.score || 0) - (a.score || 0));
@@ -697,8 +731,31 @@ function loop(now) {
   chEl.style.left = `calc(50% + ${recoilYaw.toFixed(1)}px)`;
   chEl.style.top = `calc(50% - ${recoilPitch.toFixed(1)}px)`;
 
+  const ck = w.camKick || { decay: 7, pulse: 0.025 };
+  const cRec = Math.exp(-ck.decay * dt);
+  camKickPitch *= cRec;
+  camKickYaw *= cRec;
+  camKickRoll *= cRec;
+  scopePulse *= Math.exp(-9.0 * dt);
+  if (Math.abs(camKickPitch) < 0.08) camKickPitch = 0;
+  if (Math.abs(camKickYaw) < 0.08) camKickYaw = 0;
+  if (Math.abs(camKickRoll) < 0.02) camKickRoll = 0;
+  if (scopePulse < 0.005) scopePulse = 0;
+
   currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 16);
-  camera.applyDigitalZoom(currentZoom);
+  const scopedNow = Boolean(ads && w.hasScope && reloadUntil <= 0 && respawnUntil <= now);
+  const shiftX = -camKickYaw;
+  const shiftY = camKickPitch;
+  const camPulse = scopedNow ? 1 + scopePulse * ck.pulse * 0.65 : 1;
+  lastCamState = camera.applyDigitalZoom(currentZoom, shiftX, shiftY, scopedNow, camPulse);
+
+  const scopeEl = $('scope-overlay');
+  if (scopeEl) {
+    scopeEl.classList.toggle('hidden', !scopedNow);
+    scopeEl.style.transform = scopedNow
+      ? `translate(${(camKickYaw * 0.28).toFixed(1)}px, ${(-camKickPitch * 0.28).toFixed(1)}px) scale(${(1 + scopePulse * ck.pulse).toFixed(3)}) rotate(${camKickRoll.toFixed(2)}deg)`
+      : '';
+  }
 
   if (aiMode === 'live' && detector.ready && !detector.busy && now >= nextDetectAt) {
     if (camera.captureFrame(detCanvas, currentZoom)) {
@@ -785,16 +842,22 @@ function loop(now) {
     weaponView.renderWorld(worldCtx, worldCanvas.width, worldCanvas.height, dt, {
       showWeapon,
       boxes: normBoxes,
-      zoom: currentZoom
+      zoom: currentZoom,
+      shiftX: lastCamState.shiftX,
+      shiftY: lastCamState.shiftY,
+      kickZoom: lastCamState.kickZoom
     });
   } catch (err) { setFxErr('world', err); }
   try {
     weaponView.renderOverlay(fxCtx, fxCanvas.width, fxCanvas.height, dt, {
       weapon: w,
       reloadFrac,
-      scoped: ads && w.hasScope && reloadUntil <= 0,
+      scoped: scopedNow,
       showWeapon,
-      zoom: currentZoom
+      zoom: currentZoom,
+      shiftX: lastCamState.shiftX,
+      shiftY: lastCamState.shiftY,
+      kickZoom: lastCamState.kickZoom
     });
   } catch (err) { setFxErr('ov', err); }
 }

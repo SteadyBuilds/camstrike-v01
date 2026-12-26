@@ -28,6 +28,7 @@ export const WEAPONS = [
     adsRecoilMult: 0.44,
     maxPitch: 32,
     maxYaw: 18,
+    camKick: { kickY: 14, kickX: 5.5, roll: 0.7, maxY: 36, maxX: 18, decay: 7.2, pulse: 0.02 },
     color: '#4f575f',
     model: {
       url: './assets/m4_pbr.glb',
@@ -74,6 +75,7 @@ export const WEAPONS = [
     adsRecoilMult: 0.55,
     maxPitch: 28,
     maxYaw: 8,
+    camKick: { kickY: 17, kickX: 5.0, roll: 0.9, maxY: 32, maxX: 14, decay: 8.5, pulse: 0.025 },
     color: '#9aa7b4',
     model: {
       url: './assets/pistol.glb',
@@ -119,6 +121,7 @@ export const WEAPONS = [
     adsRecoilMult: 0.50,
     maxPitch: 34,
     maxYaw: 20,
+    camKick: { kickY: 11, kickX: 6.5, roll: 0.7, maxY: 30, maxX: 20, decay: 7.6, pulse: 0.02 },
     color: '#6d7c8a',
     model: {
       url: './assets/smg.glb',
@@ -164,14 +167,15 @@ export const WEAPONS = [
     adsRecoilMult: 0.78,
     maxPitch: 36,
     maxYaw: 14,
+    camKick: { kickY: 34, kickX: 11.0, roll: 1.8, maxY: 46, maxX: 18, decay: 5.6, pulse: 0.04 },
     color: '#7f6d5c',
     model: {
       url: './assets/shotgun.glb',
       scale: 0.01,
       camPos: [0, 0, 0],
       pivotOrigin: [0, 0, 0],
-      hipOffset: [-0.085, -0.132, 0.16],
-      adsOffset: [0.0, -0.068, 0.26],
+      hipOffset: [-0.085, -0.132, 0.14],
+      adsOffset: [0.0, -0.068, 0.15],
       hipFov: 62,
       adsFov: 52,
       muzzleLocal: [0.0, 0.0468, 0.8249],
@@ -208,6 +212,7 @@ export const WEAPONS = [
     adsRecoilMult: 0.45,
     maxPitch: 40,
     maxYaw: 10,
+    camKick: { kickY: 48, kickX: 15.0, roll: 2.5, maxY: 60, maxX: 24, decay: 4.8, pulse: 0.055 },
     color: '#4e6357',
     model: {
       url: './assets/sniper.glb',

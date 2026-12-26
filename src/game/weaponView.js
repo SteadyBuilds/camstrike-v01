@@ -114,11 +114,15 @@ export class WeaponRenderer {
     });
   }
 
-  renderWorld(ctx, w, h, dt, { showWeapon, boxes = [], zoom = 1 }) {
+  renderWorld(ctx, w, h, dt, { showWeapon, boxes = [], zoom = 1, shiftX = 0, shiftY = 0, kickZoom = 1 }) {
     ctx.clearRect(0, 0, w, h);
     const z = Math.max(1, zoom);
     const cx = w * 0.5;
     const cy = h * 0.5;
+    ctx.save();
+    ctx.translate(cx + shiftX, cy + shiftY);
+    ctx.scale(kickZoom, kickZoom);
+    ctx.translate(-cx, -cy);
 
     if (showWeapon && boxes.length) {
       ctx.save();
@@ -202,9 +206,10 @@ export class WeaponRenderer {
       ctx.stroke();
       ctx.restore();
     }
+    ctx.restore();
   }
 
-  renderOverlay(ctx, w, h, dt, { weapon, reloadFrac, scoped, showWeapon, zoom = 1 }) {
+  renderOverlay(ctx, w, h, dt, { weapon, reloadFrac, scoped, showWeapon, zoom = 1, shiftX = 0, shiftY = 0, kickZoom = 1 }) {
     ctx.clearRect(0, 0, w, h);
     const z = Math.max(1, zoom);
     const cx = w * 0.5;
@@ -215,8 +220,8 @@ export class WeaponRenderer {
       m.life -= dt;
       if (m.life <= 0) { this.marks.splice(i, 1); continue; }
       const alpha = Math.min(1, m.life / 0.45);
-      const x = cx + m.ux * z;
-      const y = cy + m.uy * z;
+      const x = cx + shiftX + m.ux * z * kickZoom;
+      const y = cy + shiftY + m.uy * z * kickZoom;
       const rise = (1 - m.life / m.maxLife) * 26;
 
       ctx.save();

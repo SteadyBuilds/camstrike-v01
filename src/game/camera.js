@@ -8,6 +8,7 @@ export class CameraRig {
     this.opticalZoom = 1;
     this.maxOpticalZoom = 1;
     this.lastCssZoom = -1;
+    this.lastTransform = '';
   }
 
   async start(facing = this.facing, videoEl = null) {
@@ -16,6 +17,7 @@ export class CameraRig {
     if (videoEl) this.video = videoEl;
     if (!this.video) throw new Error('Missing video element');
     this.lastCssZoom = -1;
+    this.lastTransform = '';
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
@@ -44,6 +46,7 @@ export class CameraRig {
       this.video.style.transform = 'scale(1)';
     }
     this.lastCssZoom = -1;
+    this.lastTransform = '';
   }
 
   async applyOpticalZoom(targetZoom) {
@@ -61,14 +64,24 @@ export class CameraRig {
     return this.opticalZoom;
   }
 
-  applyDigitalZoom(totalZoom = 1) {
-    if (!this.video) return 1;
+  applyDigitalZoom(totalZoom = 1, shiftX = 0, shiftY = 0, scoped = false, pulseScale = 1) {
+    if (!this.video) return { digitalZoom: 1, effZoom: 1, kickZoom: 1 };
     const digitalZoom = Math.max(1, totalZoom / Math.max(1, this.opticalZoom));
-    if (Math.abs(digitalZoom - this.lastCssZoom) > 0.004) {
-      this.lastCssZoom = digitalZoom;
-      this.video.style.transform = `scale(${digitalZoom.toFixed(3)})`;
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    const padY = scoped ? h * 0.10 : 0;
+    const padX = scoped ? Math.max(0, (w - h * 0.80) * 0.5) : 0;
+    const needX = 1 + (2 * Math.max(0, Math.abs(shiftX) - padX)) / w;
+    const needY = 1 + (2 * Math.max(0, Math.abs(shiftY) - padY)) / h;
+    const effZoom = Math.max(digitalZoom * pulseScale, needX, needY);
+    const kickZoom = effZoom / digitalZoom;
+    const tf = `translate(${shiftX.toFixed(1)}px, ${shiftY.toFixed(1)}px) scale(${effZoom.toFixed(3)})`;
+    if (tf !== this.lastTransform) {
+      this.lastTransform = tf;
+      this.lastCssZoom = effZoom;
+      this.video.style.transform = tf;
     }
-    return digitalZoom;
+    return { digitalZoom, effZoom, kickZoom };
   }
 
   captureFrame(detCanvas, totalZoom = 1) {
