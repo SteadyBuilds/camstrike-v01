@@ -1,4 +1,4 @@
-// Solo AR Gyro Wave Mode v0.1.28
+// Solo AR Gyro Wave Mode v0.1.29
 // Circular 360° radar (player center + wide-angle FOV cone + enemy dots),
 // directional red hit arcs, and Web Audio 3D stereo enemy gunshots.
 
@@ -95,7 +95,7 @@ function handleOrientation(e) {
   const isLandscape = window.innerWidth >= window.innerHeight;
   const tilt = isLandscape ? (e.gamma ?? 0) : (e.beta ?? 0);
   if (baseBeta === null) baseBeta = tilt;
-  pitch = Math.max(-22, Math.min(22, (tilt - baseBeta) * 0.7));
+  pitch = Math.max(-14, Math.min(14, (baseBeta - tilt) * 0.45));
 }
 
 function attachGyroAndTouch() {
@@ -210,10 +210,10 @@ export function recenterSoloGyro() {
 function projectEnemy(e, w, h) {
   const dyaw = normAngle(e.yaw - yaw);
   const dpitch = e.pitch - pitch;
-  if (Math.abs(dyaw) > FOV_X * 0.65) return null;
+  if (Math.abs(dyaw) > FOV_X * 0.85) return null;
 
   const sx = w * 0.5 + (dyaw / (FOV_X * 0.5)) * (w * 0.5);
-  const sy = h * 0.52 - (dpitch / (FOV_Y * 0.5)) * (h * 0.5);
+  const sy = Math.max(h * 0.28, Math.min(h * 0.66, h * 0.48 - (dpitch / (FOV_Y * 0.5)) * (h * 0.35)));
   const height = Math.round(h * 0.30 * e.dist);
   const width = Math.round(height * 0.36);
 
@@ -323,7 +323,7 @@ function drawCircularRadar(ctx, w, h) {
   ctx.font = 'bold 10px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.fillText(`v0.1.28 · ${enemies.length} LEFT`, rx, ry + r + 14);
+  ctx.fillText(`v0.1.29 · ${enemies.length} LEFT`, rx, ry + r + 14);
 
   ctx.restore();
 }
