@@ -13,6 +13,7 @@ const SFX_MAP = {
   pistol: './sfx/pistol.mp3',
   smg: './sfx/smg.mp3',
   shotgun: './sfx/shotgun.mp3',
+  shotgun_pump: './sfx/shotgun_pump.mp3',
   sniper: './sfx/sniper.mp3',
   reload_ar: './sfx/reload_ar.mp3',
   reload_pistol: './sfx/reload_pistol.mp3',
@@ -155,7 +156,22 @@ export function playShot(weaponId) {
   if (weaponId === 'sniper') {
     if (playBuffer('sniper', 1.15, 0.98 + Math.random() * 0.04)) return;
   } else if (weaponId === 'shotgun') {
-    if (playBuffer('shotgun', 1.1, 0.98 + Math.random() * 0.04)) return;
+    if (playBuffer('shotgun', 1.1, 0.98 + Math.random() * 0.04)) {
+      const pumpDelaySec = 0.42; // tune this (0.30 - 0.55) to lock onto the 3D pump hand
+      if (ctx) {
+        const buf = buffers.get('shotgun_pump');
+        const out = ensureGraph();
+        if (buf && out) {
+          const pSrc = ctx.createBufferSource();
+          pSrc.buffer = buf;
+          const pGain = ctx.createGain();
+          pGain.gain.value = 0.9;
+          pSrc.connect(pGain).connect(out);
+          pSrc.start(ctx.currentTime + pumpDelaySec);
+        }
+      }
+      return;
+    }
   } else if (weaponId === 'smg') {
     if (playBuffer('smg', 0.92, 1.04 * jitter)) return;
   } else if (weaponId === 'm4a1') {
