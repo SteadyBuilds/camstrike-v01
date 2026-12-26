@@ -362,7 +362,7 @@ export class ViewModel3D {
     if (isAds) {
       const isPistol = this.activeId === 'pistol';
       this.kickBack = Math.min(isPistol ? 0.020 : 0.028, this.kickBack + 0.014);
-      this.kickPitch = Math.min(isPistol ? 0.011 : 0.022, this.kickPitch + (isPistol ? 0.005 : 0.010));
+      this.kickPitch = isPistol ? 0 : Math.min(0.022, this.kickPitch + 0.010);
       this.kickRoll = (Math.random() - 0.5) * (isPistol ? 0.007 : 0.012);
     } else {
       this.kickBack = Math.min(0.036, this.kickBack + 0.018);
@@ -391,13 +391,14 @@ export class ViewModel3D {
     this.swayY = swayY;
   }
 
-  render(dt, { show, ads, recoilPitch = 0, recoilYaw = 0 }) {
+  render(dt, { show, ads, reloading = false, recoilPitch = 0, recoilYaw = 0 }) {
     const entry = this.active;
     this.setVisible(Boolean(show && entry));
     if (!show || !entry) return;
 
     this.breathT += dt;
-    this.adsBlend += ((ads ? 1 : 0) - this.adsBlend) * Math.min(1, dt * 14);
+    const targetAds = ads && !reloading ? 1 : 0;
+    this.adsBlend += (targetAds - this.adsBlend) * Math.min(1, dt * 14);
     this.kickBack *= Math.pow(0.002, dt);
     this.kickPitch *= Math.pow(0.003, dt);
     this.kickRoll *= Math.pow(0.004, dt);

@@ -37,7 +37,6 @@ export class WeaponRenderer {
     this.swayX = Math.max(-28, Math.min(28, this.swayX - da * 2.2));
     this.swayY = Math.max(-18, Math.min(18, this.swayY + dt * dir * 1.8));
 
-    // Stored in 1x unzoomed pixels from center so zoom scales pan distance automatically
     const dx = da * 11;
     const dy = -dt * dir * 11;
     for (const list of [this.marks, this.impacts, this.sparks, this.puffs]) {
@@ -53,12 +52,10 @@ export class WeaponRenderer {
     this.flash = 1.0;
     if (!weapon.use3d) {
       this.casings.push({
-        x: 0.72,
-        y: 0.66,
+        x: 0.72, y: 0.66,
         vx: 0.14 + Math.random() * 0.12,
         vy: -0.28 - Math.random() * 0.1,
-        rot: Math.random() * 6,
-        vr: 10 + Math.random() * 8,
+        rot: Math.random() * 6, vr: 10 + Math.random() * 8,
         life: 0.65
       });
     }
@@ -112,15 +109,13 @@ export class WeaponRenderer {
     this.marks.push({
       ux: ((nx - 0.5) * w) / z,
       uy: ((ny - 0.5) * h) / z,
-      baseZoom: z,
-      label, color, isHead,
+      baseZoom: z, label, color, isHead,
       life: 1.05, maxLife: 1.05
     });
   }
 
-  render(ctx, w, h, dt, { weapon, reloadFrac, scoped, showWeapon, boxes = [], zoom = 1 }) {
+  renderWorld(ctx, w, h, dt, { showWeapon, boxes = [], zoom = 1 }) {
     ctx.clearRect(0, 0, w, h);
-
     const z = Math.max(1, zoom);
     const cx = w * 0.5;
     const cy = h * 0.5;
@@ -142,7 +137,6 @@ export class WeaponRenderer {
       ctx.restore();
     }
 
-    // Persistent surface bullet holes scaled & locked relative to current camera zoom
     for (let i = this.impacts.length - 1; i >= 0; i--) {
       const p = this.impacts[i];
       p.life -= dt;
@@ -173,7 +167,6 @@ export class WeaponRenderer {
       ctx.restore();
     }
 
-    // Expanding dust/smoke puffs
     for (let i = this.puffs.length - 1; i >= 0; i--) {
       const d = this.puffs[i];
       d.life -= dt;
@@ -191,7 +184,6 @@ export class WeaponRenderer {
       ctx.restore();
     }
 
-    // Directional impact sparks
     for (let i = this.sparks.length - 1; i >= 0; i--) {
       const s = this.sparks[i];
       s.life -= dt;
@@ -210,8 +202,14 @@ export class WeaponRenderer {
       ctx.stroke();
       ctx.restore();
     }
+  }
 
-    // Confirmed person hit rings & damage text (text size stays readable across zoom)
+  renderOverlay(ctx, w, h, dt, { weapon, reloadFrac, scoped, showWeapon, zoom = 1 }) {
+    ctx.clearRect(0, 0, w, h);
+    const z = Math.max(1, zoom);
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i];
       m.life -= dt;
