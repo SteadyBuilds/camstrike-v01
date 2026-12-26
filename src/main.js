@@ -772,7 +772,7 @@ function loop(now) {
   view3d?.setSway(weaponView.swayX, weaponView.swayY);
   try {
     view3d?.render(dt, {
-      show: Boolean(w.use3d && respawnUntil <= now),
+      show: Boolean(w.use3d && respawnUntil <= now && !(ads && w.hasScope && reloadUntil <= 0)),
       ads,
       reloading: reloadUntil > 0,
       recoilPitch,
@@ -792,7 +792,7 @@ function loop(now) {
     weaponView.renderOverlay(fxCtx, fxCanvas.width, fxCanvas.height, dt, {
       weapon: w,
       reloadFrac,
-      scoped: ads && w.hasScope,
+      scoped: ads && w.hasScope && reloadUntil <= 0,
       showWeapon,
       zoom: currentZoom
     });

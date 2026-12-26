@@ -170,10 +170,10 @@ export const WEAPONS = [
       scale: 0.01,
       camPos: [0, 0, 0],
       pivotOrigin: [0, 0, 0],
-      hipOffset: [-0.085, -0.1391, 0.14],
-      adsOffset: [0.0, -0.0881, 0.16],
+      hipOffset: [-0.085, -0.132, 0.16],
+      adsOffset: [0.0, -0.068, 0.26],
       hipFov: 62,
-      adsFov: 54,
+      adsFov: 52,
       muzzleLocal: [0.0, 0.0468, 0.8249],
       flashScale: 0.34,
       kickScale: 0.35,
@@ -183,7 +183,7 @@ export const WEAPONS = [
         reload: { name: 'allanims', range: [1.55, 4.65], matchMs: true }
       },
       mats: {
-        hand: { env: 0.10, roughMin: 0.92, colorMult: 0.72 },
+        hand: { env: 0.10, roughMin: 0.92, colorMult: 0.62 },
         gun: { env: 0.85 }
       }
     }
@@ -191,7 +191,7 @@ export const WEAPONS = [
   {
     id: 'sniper',
     name: 'SNIPER',
-    use3d: false,
+    use3d: true,
     damage: 85,
     fireMs: 1100,
     magSize: 4,
@@ -208,6 +208,28 @@ export const WEAPONS = [
     adsRecoilMult: 0.45,
     maxPitch: 40,
     maxYaw: 10,
-    color: '#4e6357'
+    color: '#4e6357',
+    model: {
+      url: './assets/sniper.glb',
+      scale: 0.01,
+      camPos: [0, 0, 0],
+      pivotOrigin: [0, 0, 0],
+      hipOffset: [-0.105, -0.255, 0.24],
+      adsOffset: [0.0, -0.1727, 0.24],
+      hipFov: 64,
+      adsFov: 50,
+      muzzleLocal: [0.0, 0.1013, 1.0255],
+      flashScale: 0.36,
+      kickScale: 0.38,
+      clips: {
+        draw: { name: 'allanims', range: [5.60, 6.50], speed: 1.05 },
+        fire: { name: 'allanims', range: [0.00, 1.75], speed: 1.6 },
+        reload: { name: 'allanims', range: [2.25, 4.75], matchMs: true }
+      },
+      mats: {
+        hand: { env: 0.10, roughMin: 0.92, colorMult: 0.62 },
+        gun: { env: 0.85 }
+      }
+    }
   }
 ];
