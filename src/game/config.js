@@ -175,7 +175,7 @@ export const WEAPONS = [
       camPos: [0, 0, 0],
       pivotOrigin: [0, 0, 0],
       hipOffset: [-0.085, -0.132, 0.14],
-      adsOffset: [0.0, -0.068, 0.15],
+      adsOffset: [0.0, -0.068, 0.26],
       hipFov: 62,
       adsFov: 52,
       muzzleLocal: [0.0, 0.0468, 0.8249],

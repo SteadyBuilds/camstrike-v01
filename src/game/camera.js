@@ -65,7 +65,7 @@ export class CameraRig {
   }
 
   applyDigitalZoom(totalZoom = 1, shiftX = 0, shiftY = 0, scoped = false, pulseScale = 1) {
-    if (!this.video) return { digitalZoom: 1, effZoom: 1, kickZoom: 1 };
+    if (!this.video) return { digitalZoom: 1, effZoom: 1, kickZoom: 1, shiftX: 0, shiftY: 0 };
     const digitalZoom = Math.max(1, totalZoom / Math.max(1, this.opticalZoom));
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
@@ -81,7 +81,7 @@ export class CameraRig {
       this.lastCssZoom = effZoom;
       this.video.style.transform = tf;
     }
-    return { digitalZoom, effZoom, kickZoom };
+    return { digitalZoom, effZoom, kickZoom, shiftX, shiftY };
   }
 
   captureFrame(detCanvas, totalZoom = 1) {

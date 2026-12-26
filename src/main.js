@@ -71,6 +71,7 @@ let camKickRoll = 0;
 let camKickDir = 1;
 let scopePulse = 0;
 let lastCamState = { shiftX: 0, shiftY: 0, kickZoom: 1 };
+let lastOptZoom = -1;
 function resetCamKick() {
   camKickPitch = 0;
   camKickYaw = 0;
@@ -339,6 +340,7 @@ async function beginMatch(cfg) {
   recoilYaw = 0;
   burstCount = 0;
   resetCamKick();
+  lastOptZoom = -1;
   nextDetectAt = 0;
   lastDetBoxes = [];
   detector.lastMs = 0;
@@ -443,7 +445,9 @@ function applyZoomForState() {
   $('crosshair').classList.toggle('hidden', hideCrosshair);
   $('scope-zoom-label').textContent = `${w.zoom.toFixed(1)}×`;
   $('btn-ads').classList.toggle('active', ads);
-  camera.applyOpticalZoom(ads ? Math.min(camera.maxOpticalZoom, w.zoom) : 1);
+  const wantOpt = (ads && reloadUntil <= 0) ? Math.min(camera.maxOpticalZoom, w.zoom) : 1;
+  lastOptZoom = wantOpt;
+  camera.applyOpticalZoom(wantOpt);
 }
 
 function toggleAds(forceVal) {
@@ -531,8 +535,10 @@ function tryFire() {
   const screenAimX = ads ? 0.5 : 0.5 + recoilYaw / vw;
   const screenAimY = ads ? 0.5 : 0.5 - recoilPitch / vh;
   const kz = Math.max(0.5, lastCamState.kickZoom || 1);
-  const aimX = Math.max(0, Math.min(1, 0.5 + ((screenAimX - 0.5) * vw - lastCamState.shiftX) / (vw * kz)));
-  const aimY = Math.max(0, Math.min(1, 0.5 + ((screenAimY - 0.5) * vh - lastCamState.shiftY) / (vh * kz)));
+  const sx = lastCamState.shiftX || 0;
+  const sy = lastCamState.shiftY || 0;
+  const aimX = Math.max(0, Math.min(1, 0.5 + ((screenAimX - 0.5) * vw - sx) / (vw * kz)));
+  const aimY = Math.max(0, Math.min(1, 0.5 + ((screenAimY - 0.5) * vh - sy) / (vh * kz)));
   weaponView.addImpact(aimX, aimY, fxCanvas.width, fxCanvas.height, currentZoom);
   applyShotRecoil(w);
 
@@ -742,8 +748,17 @@ function loop(now) {
   if (Math.abs(camKickRoll) < 0.02) camKickRoll = 0;
   if (scopePulse < 0.005) scopePulse = 0;
 
+  const effectiveAds = Boolean(ads && reloadUntil <= 0 && respawnUntil <= now);
+  targetZoom = effectiveAds ? w.zoom : 1;
+  const wantOpt = effectiveAds ? Math.min(camera.maxOpticalZoom, w.zoom) : 1;
+  if (Math.abs(wantOpt - lastOptZoom) > 0.01) {
+    lastOptZoom = wantOpt;
+    camera.applyOpticalZoom(wantOpt);
+  }
+  chEl.classList.toggle('hidden', effectiveAds && (w.hasScope || w.use3d));
+
   currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 16);
-  const scopedNow = Boolean(ads && w.hasScope && reloadUntil <= 0 && respawnUntil <= now);
+  const scopedNow = Boolean(effectiveAds && w.hasScope);
   const shiftX = -camKickYaw;
   const shiftY = camKickPitch;
   const camPulse = scopedNow ? 1 + scopePulse * ck.pulse * 0.65 : 1;
