@@ -300,7 +300,7 @@ async function beginMatch(cfg) {
   updateHudHp();
   updateHudScores();
   updatePerfPill();
-  if (WEAPONS[wIdx].use3d && view3d?.ready) view3d.playDraw();
+  if (WEAPONS[wIdx].use3d) view3d?.setWeapon(WEAPONS[wIdx]);
 
   try {
     await camera.start('environment', gameVideo);
@@ -368,7 +368,7 @@ function switchWeapon(idx) {
   else if (ads) applyZoomForState();
 
   if (prev.use3d && !next.use3d) view3d?.playHolster();
-  if (next.use3d) view3d?.playDraw();
+  if (next.use3d) view3d?.setWeapon(next);
 
   weaponView.triggerSwitch();
   playSwitch();
@@ -741,7 +741,9 @@ startScanPreview();
 detector.init((msg) => { $('detector-status').textContent = msg; })
   .catch((err) => { $('detector-status').textContent = `Vision unavailable: ${err.message}`; });
 if (view3d) {
-  view3d.load('./assets/m4_pbr.glb', (msg) => { $('model-status').textContent = msg; })
-    .catch((err) => { $('model-status').textContent = `3D load failed: ${err.message}`; });
+  view3d.loadAll(
+    WEAPONS.filter((w) => w.use3d && w.model),
+    (msg) => { $('model-status').textContent = msg; }
+  ).catch((err) => { $('model-status').textContent = `3D load failed: ${err.message}`; });
 }
 requestAnimationFrame(loop);

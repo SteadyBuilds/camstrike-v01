@@ -28,17 +28,41 @@ export const WEAPONS = [
     adsRecoilMult: 0.44,
     maxPitch: 32,
     maxYaw: 18,
-    color: '#4f575f'
+    color: '#4f575f',
+    model: {
+      url: './assets/m4_pbr.glb',
+      scale: 1,
+      camPos: [0.011, 1.576, -0.101],
+      pivotOrigin: [0.011, 1.48, 0.05],
+      hipOffset: [0, 0, 0],
+      adsOffset: [0.071, 0.054, 0.02],
+      hipFov: 62,
+      adsFov: 50,
+      muzzleLocal: [-0.071, -0.02, 0.61],
+      flashScale: 0.24,
+      clips: {
+        draw: { name: 'Draw', range: [8.97, 10.00], speed: 1.35 },
+        fire: { name: 'Fire', range: [7.53, 8.33], speed: 1.85 },
+        reload: { name: 'Reload', range: [0.00, 3.67], matchMs: true },
+        reloadEmpty: { name: 'Reload_Empty', range: [3.70, 7.50], matchMs: true },
+        holster: { name: 'Holster', range: [8.37, 8.93], speed: 1.5 }
+      },
+      mats: {
+        hand: { env: 0.10, roughMin: 0.88, colorMult: 0.76 },
+        glove: { env: 0.18, roughMin: 0.82 },
+        gun: { env: 0.95, metalMax: 0.55 }
+      }
+    }
   },
   {
     id: 'pistol',
     name: 'PISTOL',
-    use3d: false,
+    use3d: true,
     damage: 25,
     fireMs: 220,
     magSize: 12,
     reserve: 48,
-    reloadMs: 1100,
+    reloadMs: 1550,
     auto: false,
     spreadPx: 14,
     zoom: 1.35,
@@ -47,10 +71,33 @@ export const WEAPONS = [
     recoilPitch: 6.5,
     recoilYaw: 1.1,
     recoilRecover: 13.0,
-    adsRecoilMult: 0.65,
+    adsRecoilMult: 0.55,
     maxPitch: 28,
     maxYaw: 8,
-    color: '#9aa7b4'
+    color: '#9aa7b4',
+    model: {
+      url: './assets/pistol.glb',
+      scale: 0.01,
+      camPos: [0.011, 1.576, -0.101],
+      pivotOrigin: [0.011, 1.48, 0.05],
+      hipOffset: [0, 0, 0],
+      adsOffset: [0.119, 0.041, 0.035],
+      hipFov: 62,
+      adsFov: 54,
+      muzzleLocal: [-0.119, 0.032, 0.175],
+      flashScale: 0.15,
+      clips: {
+        draw: { name: 'Draw', range: [4.50, 5.33], speed: 1.35 },
+        fire: { name: 'Shoot', range: [3.77, 4.10], speed: 1.45 },
+        reload: { name: 'Reload', range: [0.00, 3.77], matchMs: true },
+        holster: { name: 'Hide', range: [4.10, 4.47], speed: 1.45 }
+      },
+      mats: {
+        hand: { env: 0.10, roughMin: 0.88, colorMult: 0.50 },
+        glove: { env: 0.18, roughMin: 0.84 },
+        gun: { env: 0.90, metalMax: 0.55 }
+      }
+    }
   },
   {
     id: 'smg',
