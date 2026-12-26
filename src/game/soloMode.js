@@ -1,4 +1,4 @@
-// Solo AR Gyro Wave Mode v0.1.27
+// Solo AR Gyro Wave Mode v0.1.28
 // Circular 360° radar (player center + wide-angle FOV cone + enemy dots),
 // directional red hit arcs, and Web Audio 3D stereo enemy gunshots.
 
@@ -323,7 +323,7 @@ function drawCircularRadar(ctx, w, h) {
   ctx.font = 'bold 10px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.fillText(`v0.1.27 · ${enemies.length} LEFT`, rx, ry + r + 14);
+  ctx.fillText(`v0.1.28 · ${enemies.length} LEFT`, rx, ry + r + 14);
 
   ctx.restore();
 }

@@ -796,13 +796,7 @@ function loop(now) {
     return;
   }
   if (rawMs > maxFrameMs && rawMs < 2000) maxFrameMs = rawMs;
-  if (net.solo && isSoloActive() && worldCanvas) {
-    const wctx = worldCanvas.getContext('2d');
-    if (wctx) {
-      wctx.clearRect(0, 0, worldCanvas.width, worldCanvas.height);
-      updateAndDrawSolo(wctx, worldCanvas.width, worldCanvas.height, dt);
-    }
-  }
+
 
   const w = WEAPONS[wIdx];
 
@@ -958,6 +952,9 @@ function loop(now) {
       shiftY: lastCamState.shiftY,
       kickZoom: lastCamState.kickZoom
     });
+    if (net.solo && isSoloActive()) {
+      updateAndDrawSolo(worldCtx, worldCanvas.width, worldCanvas.height, dt);
+    }
   } catch (err) { setFxErr('world', err); }
   try {
     weaponView.renderOverlay(fxCtx, fxCanvas.width, fxCanvas.height, dt, {
