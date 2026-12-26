@@ -86,7 +86,7 @@
   <div id="lobby-overlay">
     <div class="lobby-card">
       <div class="lobby-left">
-        <div class="brand">CAM<span>STRIKE</span> <small>v0.1.24</small></div>
+        <div class="brand">CAM<span>STRIKE</span> <small>v0.1.25</small></div>
         <div id="detector-status" class="status-pill">Loading vision model…</div>
         <div id="model-status" class="status-pill">Loading 3D weapons…</div>
 
@@ -137,7 +137,14 @@
             <input id="lobby-code-input" maxlength="6" placeholder="CODE (e.g. K8P4)" />
             <button id="btn-join" class="sec-btn" type="button">Join</button>
           </div>
-          <button id="btn-solo" class="ghost-btn" type="button">Solo Target Range (Test Now)</button>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
+            <select id="solo-diff-select" style="flex:0 0 110px;padding:8px;border-radius:8px;background:#1a2230;color:#fff;border:1px solid #334155;">
+              <option value="easy">EASY</option>
+              <option value="medium" selected>MEDIUM</option>
+              <option value="hard">HARD</option>
+            </select>
+            <button id="btn-solo" class="ghost-btn" type="button" style="flex:1;margin:0;">Solo AR Wave</button>
+          </div>
         </div>
 
         <div id="lobby-room-panel" class="hidden">

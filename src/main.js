@@ -1,3 +1,4 @@
+import { startSoloMode, stopSoloMode, checkSoloShot, updateAndDrawSolo, isSoloActive } from './game/soloMode.js';
 import { MATCH_DEFAULTS, WEAPONS } from './game/config.js';
 import {
   isMuted, playEmpty, playHit, playHurt, playReload, playShot, playSwitch, setMuted, unlockAudio
@@ -284,6 +285,34 @@ $('btn-solo').onclick = async () => {
   players.clear();
   players.set(myId, selfProfile());
   net.enterSolo();
+  const diff = ($('solo-diff-select') && $('solo-diff-select').value) || 'medium';
+  startSoloMode(diff, {
+    onPlayerHit: (dmg) => {
+      if (phase !== 'playing') return;
+      playHurt();
+      const dv = $('damage-vignette');
+      if (dv) { dv.classList.add('active'); setTimeout(() => dv.classList.remove('active'), 160); }
+      const me = players.get(myId);
+      if (me) {
+        me.hp = Math.max(0, (typeof me.hp === 'number' ? me.hp : 100) - dmg);
+        const bar = $('hud-hp-bar');
+        const txt = $('hud-hp-text');
+        if (bar) bar.style.width = `${me.hp}%`;
+        if (txt) txt.textContent = `${me.hp} HP`;
+        if (me.hp <= 0) {
+          pushFeed(`Defeated in Solo AR Wave! Respawning…`);
+          me.hp = 100;
+          setTimeout(() => {
+            if (bar) bar.style.width = '100%';
+            if (txt) txt.textContent = '100 HP';
+          }, 900);
+        }
+      }
+    },
+    onWaveChange: (wave, count, label) => {
+      pushFeed(`WAVE ${wave} · ${count} targets (${label})`);
+    }
+  });
   beginMatch({ mode: 'ffa', durationSec: 180 });
 };
 
@@ -588,6 +617,26 @@ function resolveShot(w, aimX = 0.5, aimY = 0.5, shotZoom = 1) {
   const cx = cw * aimX, cy = ch * aimY;
   const tol = (w.spreadPx / Math.max(1, window.innerWidth)) * cw;
 
+  if (net.solo && isSoloActive()) {
+    const sRes = checkSoloShot(aimX, aimY, worldCanvas.width, worldCanvas.height, w.damage);
+    if (sRes && sRes.hit) {
+      flashHitMarker(sRes.isHead);
+      playHit(sRes.isHead);
+      weaponView.addMark(
+        aimX, aimY,
+        sRes.killed ? (sRes.isHead ? `KO HEAD +${sRes.dmg}` : `KO +${sRes.dmg}`) : (sRes.isHead ? `HEAD +${sRes.dmg}` : `+${sRes.dmg}`),
+        sRes.isHead ? '#ff4d5a' : '#38f2a6',
+        sRes.isHead, fxCanvas.width, fxCanvas.height, shotZoom
+      );
+      let me = players.get(myId);
+      if (!me) { me = selfProfile(); players.set(myId, me); }
+      me.score += sRes.dmg;
+      if (sRes.killed) me.kills++;
+      teamScores.red += sRes.dmg;
+      updateHudScores();
+      return;
+    }
+  }
   const hitBox = lastDetBoxes.find((b) =>
     cx >= b.originX - tol && cx <= b.originX + b.width + tol &&
     cy >= b.originY - tol && cy <= b.originY + b.height + tol
@@ -747,6 +796,13 @@ function loop(now) {
     return;
   }
   if (rawMs > maxFrameMs && rawMs < 2000) maxFrameMs = rawMs;
+  if (net.solo && isSoloActive() && worldCanvas) {
+    const wctx = worldCanvas.getContext('2d');
+    if (wctx) {
+      wctx.clearRect(0, 0, worldCanvas.width, worldCanvas.height);
+      updateAndDrawSolo(wctx, worldCanvas.width, worldCanvas.height, dt);
+    }
+  }
 
   const w = WEAPONS[wIdx];
 
