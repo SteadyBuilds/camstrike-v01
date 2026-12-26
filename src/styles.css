@@ -352,3 +352,28 @@ button { cursor: pointer; font-family: inherit; }
 #scope-zoom-label {
   top: 26.5% !important;
 }
+
+/* camstrike-hud-fix */
+#hud,
+.perf-pill,
+.hud-bottom-left,
+.hud-bottom-right,
+#hud-feed {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.hud-top {
+  transform: translateX(-50%) translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.ammo-wrap {
+  min-width: 156px;
+  width: auto !important;
+  gap: 10px;
+}
+#hud-weapon-name,
+#hud-ammo {
+  white-space: nowrap;
+}

@@ -424,8 +424,10 @@ function switchWeapon(idx) {
   recoilYaw *= 0.3;
   resetCamKick();
 
-  if (ads && !next.hasScope && !next.use3d) toggleAds(false);
-  else if (ads) applyZoomForState();
+  const wasAds = ads;
+  if (ads) toggleAds(false);
+  else applyZoomForState();
+  if (wasAds || currentZoom > 1.05) currentZoom = 1;
 
   if (prev.use3d && !next.use3d) view3d?.playHolster();
   if (next.use3d) view3d?.setWeapon(next);
@@ -671,7 +673,7 @@ function pushFeed(text) {
 function updateHudAmmo() {
   const w = WEAPONS[wIdx];
   const st = ammo[wIdx];
-  $('hud-weapon-name').textContent = reloadUntil > 0 ? 'RELOADING…' : w.name;
+  $('hud-weapon-name').textContent = reloadUntil > 0 ? 'RELOAD…' : w.name;
   $('hud-ammo').textContent = `${st.mag} / ${st.res}`;
 }
 

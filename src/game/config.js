@@ -177,12 +177,12 @@ export const WEAPONS = [
       hipOffset: [-0.085, -0.132, 0.14],
       adsOffset: [0.0, -0.068, 0.26],
       hipFov: 62,
-      adsFov: 52,
+      adsFov: 40,
       muzzleLocal: [0.0, 0.0468, 0.8249],
       flashScale: 0.34,
       kickScale: 0.35,
       clips: {
-        draw: { name: 'allanims', range: [5.52, 5.97], speed: 1.0 },
+        draw: { name: 'allanims', range: [5.58, 5.97], speed: 1.0 },
         fire: { name: 'allanims', range: [0.00, 1.45], speed: 1.85 },
         reload: { name: 'allanims', range: [1.55, 4.65], matchMs: true }
       },
