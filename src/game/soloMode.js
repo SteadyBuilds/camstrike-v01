@@ -1,4 +1,4 @@
-// Solo AR Gyro Wave Mode v0.1.29
+// Solo AR Gyro Wave Mode v0.1.30
 // Circular 360° radar (player center + wide-angle FOV cone + enemy dots),
 // directional red hit arcs, and Web Audio 3D stereo enemy gunshots.
 
@@ -234,19 +234,29 @@ function projectEnemy(e, w, h) {
 export function checkSoloShot(aimX, aimY, w, h, damage) {
   if (!active || enemies.length === 0) return null;
 
+  // Normalize aimX/aimY if passed in CSS pixels while canvas is DPR-scaled
+  let tx = aimX;
+  let ty = aimY;
+  const rectW = window.innerWidth || w;
+  const rectH = window.innerHeight || h;
+  if (w > rectW * 1.15 && aimX <= rectW * 1.05 && aimY <= rectH * 1.05) {
+    tx = (aimX / rectW) * w;
+    ty = (aimY / rectH) * h;
+  }
+
   const sorted = [...enemies].sort((a, b) => b.dist - a.dist);
   for (const e of sorted) {
     const p = projectEnemy(e, w, h);
     if (!p) continue;
 
-    const hdx = aimX - p.sx;
-    const hdy = aimY - p.headY;
-    const headHit = (hdx * hdx + hdy * hdy) <= Math.pow(p.headR * 1.5, 2);
+    const hdx = tx - p.sx;
+    const hdy = ty - p.headY;
+    const headHit = (hdx * hdx + hdy * hdy) <= Math.pow(p.headR * 1.75, 2);
 
     const bodyHit =
-      Math.abs(aimX - p.sx) <= p.width * 0.78 &&
-      aimY >= p.shoulderY - p.headR * 0.4 &&
-      aimY <= p.footY;
+      Math.abs(tx - p.sx) <= p.width * 0.95 &&
+      ty >= p.shoulderY - p.headR * 0.8 &&
+      ty <= p.footY + p.headR * 0.4;
 
     if (headHit || bodyHit) {
       const dmg = Math.round(damage * (headHit ? 1.85 : 1));
@@ -314,7 +324,7 @@ function drawCircularRadar(ctx, w, h) {
     ctx.arc(ex, ey, e.telegraph > 0 ? 5.2 : 4, 0, Math.PI * 2);
     ctx.fillStyle = e.telegraph > 0 ? '#ffb703' : '#ff4d5a';
     ctx.shadowColor = e.telegraph > 0 ? '#ffb703' : '#ff4d5a';
-    ctx.shadowBlur = e.telegraph > 0 ? 10 : 5;
+    ctx.shadowBlur = 0;
     ctx.fill();
   }
 
@@ -323,7 +333,7 @@ function drawCircularRadar(ctx, w, h) {
   ctx.font = 'bold 10px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.fillText(`v0.1.29 · ${enemies.length} LEFT`, rx, ry + r + 14);
+  ctx.fillText(`v0.1.30 · ${enemies.length} LEFT`, rx, ry + r + 14);
 
   ctx.restore();
 }
@@ -407,7 +417,7 @@ export function updateAndDrawSolo(ctx, w, h, dt) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.shadowColor = bodyColor;
-    ctx.shadowBlur = e.telegraph > 0 ? 16 : 8;
+    ctx.shadowBlur = 0;
 
     ctx.beginPath();
     ctx.arc(p.sx, p.headY + bob, p.headR, 0, Math.PI * 2);
@@ -459,7 +469,7 @@ export function updateAndDrawSolo(ctx, w, h, dt) {
     ctx.strokeStyle = `rgba(255, 220, 90, ${alpha.toFixed(2)})`;
     ctx.lineWidth = 2.8 * alpha + 1;
     ctx.shadowColor = '#ff7b00';
-    ctx.shadowBlur = 8;
+    ctx.shadowBlur = 0;
     ctx.beginPath();
     ctx.moveTo(t.x1, t.y1);
     ctx.lineTo(t.x2, t.y2);

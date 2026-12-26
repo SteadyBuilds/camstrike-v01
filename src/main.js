@@ -634,8 +634,8 @@ function resolveShot(w, aimX = 0.5, aimY = 0.5, shotZoom = 1) {
       if (sRes.killed) me.kills++;
       teamScores.red += sRes.dmg;
       updateHudScores();
-      return;
     }
+    return; // Never fall through to slow WC person-detection in Solo AR Wave
   }
   const hitBox = lastDetBoxes.find((b) =>
     cx >= b.originX - tol && cx <= b.originX + b.width + tol &&
