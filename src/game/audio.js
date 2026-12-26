@@ -157,7 +157,7 @@ export function playShot(weaponId) {
   } else if (weaponId === 'shotgun') {
     if (playBuffer('shotgun', 1.1, 0.98 + Math.random() * 0.04)) return;
   } else if (weaponId === 'smg') {
-    if (playBuffer('smg', 0.82, 1.18 * jitter)) return;
+    if (playBuffer('smg', 0.92, 1.04 * jitter)) return;
   } else if (weaponId === 'm4a1') {
     if (playBuffer('m4a1', 0.92, 1.0 * jitter)) return;
   } else {
