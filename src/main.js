@@ -19,20 +19,7 @@ const worldCtx = worldCanvas.getContext('2d');
 const fxCanvas = $('fx-canvas');
 const fxCtx = fxCanvas.getContext('2d');
 
-let fxLastErr = '';
-let fxDiagAt = 0;
-const fxDiagEl = document.createElement('div');
-fxDiagEl.id = 'fx-diag';
-fxDiagEl.className = 'hidden';
-document.body.appendChild(fxDiagEl);
-const setFxErr = (label, err) => {
-  fxLastErr = `${label}: ${err?.message || err}`;
-  fxDiagEl.textContent = `ERR ${fxLastErr}`;
-  fxDiagEl.classList.remove('hidden');
-  fxDiagEl.classList.add('err');
-};
-window.addEventListener('error', (e) => setFxErr('win', e.message || 'error'));
-window.addEventListener('unhandledrejection', (e) => setFxErr('rej', e.reason));
+const setFxErr = (label, err) => console.error(`[CamStrike ${label}]`, err);
 
 const detCanvas = document.createElement('canvas');
 
@@ -810,21 +797,6 @@ function loop(now) {
       zoom: currentZoom
     });
   } catch (err) { setFxErr('ov', err); }
-
-  if (now - fxDiagAt >= 200) {
-    fxDiagAt = now;
-    fxDiagEl.classList.remove('hidden');
-    if (fxLastErr) {
-      fxDiagEl.textContent = `ERR ${fxLastErr}`;
-      fxDiagEl.classList.add('err');
-    } else {
-      fxDiagEl.classList.remove('err');
-      fxDiagEl.textContent =
-        `FX imp=${weaponView.impacts.length} spk=${weaponView.sparks.length} ` +
-        `w=${worldCanvas.width}x${worldCanvas.height} ov=${fxCanvas.width}x${fxCanvas.height} ` +
-        `z=${currentZoom.toFixed(1)} 3d=${w.use3d ? 1 : 0}`;
-    }
-  }
 }
 
 startScanPreview();

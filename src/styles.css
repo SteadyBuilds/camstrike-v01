@@ -342,27 +342,3 @@ button { cursor: pointer; font-family: inherit; }
 #world-fx-canvas { z-index: 2 !important; }
 #viewmodel-canvas { z-index: 3 !important; }
 #fx-canvas { z-index: 4 !important; }
-
-#fx-diag {
-  position: fixed;
-  top: calc(max(8px, env(safe-area-inset-top)) + 28px);
-  left: max(10px, env(safe-area-inset-left));
-  z-index: 12;
-  pointer-events: none;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: rgba(9, 13, 18, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #98a8b8;
-  font: 700 9px/1.25 ui-monospace, monospace;
-  max-width: 72vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#fx-diag.err {
-  color: #ff6b78;
-  border-color: rgba(255, 77, 90, 0.65);
-  background: rgba(40, 8, 12, 0.9);
-  white-space: normal;
-}

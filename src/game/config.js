@@ -147,7 +147,7 @@ export const WEAPONS = [
   {
     id: 'shotgun',
     name: 'SHOTGUN',
-    use3d: false,
+    use3d: true,
     damage: 58,
     fireMs: 760,
     magSize: 6,
@@ -164,7 +164,29 @@ export const WEAPONS = [
     adsRecoilMult: 0.78,
     maxPitch: 36,
     maxYaw: 14,
-    color: '#7f6d5c'
+    color: '#7f6d5c',
+    model: {
+      url: './assets/shotgun.glb',
+      scale: 0.01,
+      camPos: [0, 0, 0],
+      pivotOrigin: [0, 0, 0],
+      hipOffset: [-0.085, -0.1391, 0.14],
+      adsOffset: [0.0, -0.0881, 0.16],
+      hipFov: 62,
+      adsFov: 54,
+      muzzleLocal: [0.0, 0.0468, 0.8249],
+      flashScale: 0.34,
+      kickScale: 0.35,
+      clips: {
+        draw: { name: 'allanims', range: [5.52, 5.97], speed: 1.0 },
+        fire: { name: 'allanims', range: [0.00, 1.45], speed: 1.85 },
+        reload: { name: 'allanims', range: [1.55, 4.65], matchMs: true }
+      },
+      mats: {
+        hand: { env: 0.10, roughMin: 0.92, colorMult: 0.72 },
+        gun: { env: 0.85 }
+      }
+    }
   },
   {
     id: 'sniper',

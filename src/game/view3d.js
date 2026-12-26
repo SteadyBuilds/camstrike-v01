@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
-function sliceClip(clip, startSec, endSec) {
+function sliceClip(clip, startSec, endSec, customName = null) {
   const s = Math.max(0, startSec);
   const e = Math.min(clip.duration, endSec);
   const dur = Math.max(0.05, e - s);
@@ -38,7 +38,7 @@ function sliceClip(clip, startSec, endSec) {
     }
     tracks.push(nt);
   }
-  return new THREE.AnimationClip(clip.name, dur, tracks);
+  return new THREE.AnimationClip(customName || clip.name, dur, tracks);
 }
 
 function makeFlashTexture() {
@@ -200,7 +200,7 @@ export class ViewModel3D {
     for (const [role, spec] of Object.entries(clipMap)) {
       const raw = rawByName.get(spec.name);
       if (!raw) continue;
-      const clip = spec.range ? sliceClip(raw, spec.range[0], spec.range[1]) : raw;
+      const clip = spec.range ? sliceClip(raw, spec.range[0], spec.range[1], `${raw.name}_${role}`) : raw;
       const action = mixer.clipAction(clip);
       action.setLoop(THREE.LoopOnce, 1);
       action.clampWhenFinished = true;
@@ -359,15 +359,16 @@ export class ViewModel3D {
   }
 
   playFire(isAds = false) {
+    const ks = this.active?.cfg?.kickScale ?? 1;
     if (isAds) {
       const isPistol = this.activeId === 'pistol';
-      this.kickBack = Math.min(isPistol ? 0.020 : 0.028, this.kickBack + 0.014);
-      this.kickPitch = isPistol ? 0 : Math.min(0.022, this.kickPitch + 0.010);
-      this.kickRoll = (Math.random() - 0.5) * (isPistol ? 0.007 : 0.012);
+      this.kickBack = Math.min((isPistol ? 0.020 : 0.028) * ks, this.kickBack + 0.014 * ks);
+      this.kickPitch = isPistol ? 0 : Math.min(0.022 * ks, this.kickPitch + 0.010 * ks);
+      this.kickRoll = (Math.random() - 0.5) * (isPistol ? 0.007 : 0.012) * ks;
     } else {
-      this.kickBack = Math.min(0.036, this.kickBack + 0.018);
-      this.kickPitch = Math.min(0.055, this.kickPitch + 0.022);
-      this.kickRoll = (Math.random() - 0.5) * 0.022;
+      this.kickBack = Math.min(0.036 * ks, this.kickBack + 0.018 * ks);
+      this.kickPitch = Math.min(0.055 * ks, this.kickPitch + 0.022 * ks);
+      this.kickRoll = (Math.random() - 0.5) * 0.022 * ks;
     }
     this.flash = 1.0;
     const item = this.active?.actions.fire;
