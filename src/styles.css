@@ -321,3 +321,26 @@ button { cursor: pointer; font-family: inherit; }
   pointer-events: none;
   z-index: 2;
 }
+
+
+/* camstrike-layer-fix */
+#game-video {
+  z-index: 0 !important;
+}
+#world-fx-canvas {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  display: block !important;
+  pointer-events: none !important;
+  z-index: 2 !important;
+  transform: translateZ(0);
+  will-change: transform;
+}
+#viewmodel-canvas {
+  z-index: 3 !important;
+}
+#fx-canvas {
+  z-index: 4 !important;
+}

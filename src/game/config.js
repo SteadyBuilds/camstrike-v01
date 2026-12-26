@@ -48,7 +48,7 @@ export const WEAPONS = [
         holster: { name: 'Holster', range: [8.37, 8.93], speed: 1.5 }
       },
       mats: {
-        hand: { env: 0.10, roughMin: 0.88, colorMult: 0.76 },
+        hand: { env: 0.10, roughMin: 0.88, colorMult: 0.68 },
         glove: { env: 0.18, roughMin: 0.82 },
         gun: { env: 0.95, metalMax: 0.55 }
       }
@@ -93,7 +93,7 @@ export const WEAPONS = [
         holster: { name: 'Hide', range: [4.10, 4.47], speed: 1.45 }
       },
       mats: {
-        hand: { env: 0.10, roughMin: 0.88, colorMult: 0.50 },
+        hand: { env: 0.10, roughMin: 0.88, colorMult: 0.58 },
         glove: { env: 0.18, roughMin: 0.84 },
         gun: { env: 0.90, metalMax: 0.55 }
       }
@@ -102,7 +102,7 @@ export const WEAPONS = [
   {
     id: 'smg',
     name: 'SMG',
-    use3d: false,
+    use3d: true,
     damage: 14,
     fireMs: 100,
     magSize: 28,
@@ -116,10 +116,33 @@ export const WEAPONS = [
     recoilPitch: 3.9,
     recoilYaw: 3.1,
     recoilRecover: 11.5,
-    adsRecoilMult: 0.58,
-    maxPitch: 38,
-    maxYaw: 24,
-    color: '#6d7c8a'
+    adsRecoilMult: 0.50,
+    maxPitch: 34,
+    maxYaw: 20,
+    color: '#6d7c8a',
+    model: {
+      url: './assets/smg.glb',
+      scale: 0.01,
+      camPos: [0.011, 1.576, -0.101],
+      pivotOrigin: [0.011, 1.48, 0.05],
+      hipOffset: [0.022, 0.012, 0.055],
+      adsOffset: [0.132, 0.076, 0.065],
+      hipFov: 62,
+      adsFov: 52,
+      muzzleLocal: [-0.132, -0.04, 0.375],
+      flashScale: 0.19,
+      clips: {
+        draw: { name: 'Draw', range: [4.17, 4.67], speed: 1.25 },
+        fire: { name: 'Shoot', range: [3.37, 3.57], speed: 1.8 },
+        reload: { name: 'Reload', range: [0.00, 3.33], matchMs: true },
+        holster: { name: 'Hide', range: [3.60, 4.13], speed: 1.45 }
+      },
+      mats: {
+        hand: { env: 0.10, roughMin: 0.88, colorMult: 0.58 },
+        glove: { env: 0.18, roughMin: 0.84 },
+        gun: { env: 0.90, metalMax: 0.55 }
+      }
+    }
   },
   {
     id: 'shotgun',

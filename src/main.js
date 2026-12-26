@@ -320,6 +320,7 @@ async function beginMatch(cfg) {
   burstCount = 0;
   nextDetectAt = 0;
   lastDetBoxes = [];
+  detector.lastMs = 0;
 
   $('lobby-overlay').classList.add('hidden');
   $('scoreboard-overlay').classList.add('hidden');
