@@ -13,10 +13,13 @@
       <div class="rotate-icon">📱</div>
       <h2>Rotate to Landscape</h2>
       <p>Hold your phone sideways to play CamStrike.</p>
+      <button id="btn-start-landscape" type="button">Start Game</button>
+      <p id="rotate-hint" class="rotate-hint hidden"></p>
     </div>
   </div>
 
   <video id="game-video" autoplay playsinline muted></video>
+  <canvas id="world-fx-canvas"></canvas>
   <canvas id="viewmodel-canvas"></canvas>
   <canvas id="fx-canvas"></canvas>
 
@@ -83,7 +86,7 @@
   <div id="lobby-overlay">
     <div class="lobby-card">
       <div class="lobby-left">
-        <div class="brand">CAM<span>STRIKE</span> <small>v0.1.7</small></div>
+        <div class="brand">CAM<span>STRIKE</span> <small>v0.1.8</small></div>
         <div id="detector-status" class="status-pill">Loading vision model…</div>
         <div id="model-status" class="status-pill">Loading 3D weapons…</div>
 

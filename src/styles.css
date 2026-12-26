@@ -284,3 +284,40 @@ button { cursor: pointer; font-family: inherit; }
 #game-video {
   z-index: 1;
 }
+
+#btn-start-landscape {
+  margin-top: 22px;
+  padding: 14px 32px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #090d12;
+  background: #38f2a6;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  box-shadow: 0 6px 20px rgba(56, 242, 166, 0.28);
+}
+#btn-start-landscape:active {
+  transform: scale(0.97);
+  background: #2bd892;
+}
+.rotate-hint {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #9aa7b4;
+  text-align: center;
+  max-width: 280px;
+}
+
+#world-fx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+  z-index: 2;
+}

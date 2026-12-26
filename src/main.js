@@ -12,6 +12,8 @@ import './styles.css';
 const $ = (id) => document.getElementById(id);
 const gameVideo = $('game-video');
 const view3dCanvas = $('viewmodel-canvas');
+const worldCanvas = $('world-fx-canvas');
+const worldCtx = worldCanvas.getContext('2d');
 const fxCanvas = $('fx-canvas');
 const fxCtx = fxCanvas.getContext('2d');
 const detCanvas = document.createElement('canvas');
@@ -123,8 +125,12 @@ function broadcastState() {
 }
 
 function resize() {
-  fxCanvas.width = Math.max(1, window.innerWidth);
-  fxCanvas.height = Math.max(1, window.innerHeight);
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  worldCanvas.width = w;
+  worldCanvas.height = h;
+  fxCanvas.width = w;
+  fxCanvas.height = h;
   view3d?.resize();
 }
 window.addEventListener('resize', resize);
@@ -180,10 +186,15 @@ $('btn-ai-toggle').onclick = () => {
 
 function updatePerfPill() {
   const tag = aiMode.toUpperCase();
+  const backend = detector.mode === 'worker'
+    ? `W${detector.delegate[0]}`
+    : detector.mode === 'main'
+      ? `M${detector.delegate[0]}`
+      : '..';
   const aiLabel = aiMode === 'off'
     ? 'AI OFF'
     : detector.ready
-      ? `AI ${tag} ${detector.lastMs}ms`
+      ? `AI ${tag} ${backend} ${detector.lastMs}ms`
       : 'AI loading';
   $('btn-ai-toggle').textContent = `${currentFps} FPS · ${aiLabel}`;
 }
@@ -259,11 +270,34 @@ function renderPlayerList() {
 }
 
 async function enableFullscreenAndGyro() {
-  try { await document.documentElement.requestFullscreen?.(); } catch {}
-  try { await screen.orientation?.lock?.('landscape'); } catch {}
+  const docEl = document.documentElement;
+  try {
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      if (docEl.requestFullscreen) {
+        try {
+          await docEl.requestFullscreen({ navigationUI: 'hide' });
+        } catch {
+          await docEl.requestFullscreen();
+        }
+      } else if (docEl.webkitRequestFullscreen) {
+        await docEl.webkitRequestFullscreen();
+      }
+    }
+  } catch {}
+  let locked = false;
+  try {
+    if (screen.orientation?.lock) {
+      await screen.orientation.lock('landscape');
+      locked = true;
+    }
+  } catch {}
   if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
     try { await DeviceOrientationEvent.requestPermission(); } catch {}
   }
+  return {
+    fullscreen: Boolean(document.fullscreenElement || document.webkitFullscreenElement),
+    locked
+  };
 }
 
 async function beginMatch(cfg) {
@@ -733,16 +767,22 @@ function loop(now) {
   view3d?.render(dt, {
     show: Boolean(w.use3d && respawnUntil <= now),
     ads,
+    reloading: reloadUntil > 0,
     recoilPitch,
     recoilYaw
   });
 
-  weaponView.render(fxCtx, fxCanvas.width, fxCanvas.height, dt, {
+  const showWeapon = respawnUntil <= now;
+  weaponView.renderWorld(worldCtx, worldCanvas.width, worldCanvas.height, dt, {
+    showWeapon,
+    boxes: normBoxes,
+    zoom: currentZoom
+  });
+  weaponView.renderOverlay(fxCtx, fxCanvas.width, fxCanvas.height, dt, {
     weapon: w,
     reloadFrac,
     scoped: ads && w.hasScope,
-    showWeapon: respawnUntil <= now,
-    boxes: normBoxes,
+    showWeapon,
     zoom: currentZoom
   });
 }
@@ -757,3 +797,27 @@ if (view3d) {
   ).catch((err) => { $('model-status').textContent = `3D load failed: ${err.message}`; });
 }
 requestAnimationFrame(loop);
+
+const btnStartLandscape = $('btn-start-landscape');
+if (btnStartLandscape) {
+  btnStartLandscape.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    unlockAudio();
+    const hint = $('rotate-hint');
+    const res = await enableFullscreenAndGyro();
+    setTimeout(() => {
+      const stillPortrait = window.matchMedia?.('(orientation: portrait)').matches;
+      if (!hint) return;
+      if (!stillPortrait || res.locked) {
+        hint.classList.add('hidden');
+        hint.textContent = '';
+      } else if (res.fullscreen) {
+        hint.textContent = 'Fullscreen on — rotate your phone sideways to play.';
+        hint.classList.remove('hidden');
+      } else {
+        hint.textContent = 'Rotate sideways or install CamStrike to Home screen for fullscreen.';
+        hint.classList.remove('hidden');
+      }
+    }, 350);
+  });
+}
